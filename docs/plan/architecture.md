@@ -82,7 +82,7 @@ API de pedidos/e-commerce orientada a eventos, serverless, desplegada con Terraf
                                                                   vuelven a Streams -> EventBridge
                                                                   -> SQS -> notifier
 
-  [F0] Terraform: bootstrap (S3 state + lockfile + Budgets)  ->  stack dev
+  [F0] Terraform: bootstrap/state (bucket S3 + Budgets, state local) -> environments/dev
   [F7] Observabilidad: logs JSON + EMF metrics + X-Ray + Alarmas -> SNS email + Dashboard
   [F10]* KMS CMK opcional     [F11]* Dominio propio opcional (ACM + Route 53)
   (*) opcionales, consumen creditos.  Sin VPC, sin NAT, sin WAF, sin multi-region.
@@ -106,7 +106,7 @@ Cada Lambda tiene su propio rol IAM y política acotada desde la fase en que nac
 | Lambdas de saga | `saga-inventory` (reserve/release), `saga-payment` (charge/refund), `saga-order-finalizer` (confirm/cancel + outbox) |
 | Cognito User Pool | Emitir JWT para clientes de la API |
 | Módulo observabilidad | SNS de alertas, alarmas CloudWatch, dashboard, configuración X-Ray |
-| Stack `bootstrap` | Bucket S3 de estado con versioning/SSE-S3/BPA, lockfile nativo y AWS Budgets |
+| Stack `bootstrap/state` | Root module one-time: bucket S3 de state con versioning/SSE-S3/BPA, política TLS-only y AWS Budgets; usa state local en `bootstrap/state/terraform.tfstate` |
 
 ## 4. Decisiones de diseño y alternativas
 
@@ -209,25 +209,43 @@ api-pedidos-terraform-aws/
 │       ├── logging/
 │       └── httpapi/
 ├── infra/
-│   ├── modules/
-│   │   ├── dynamodb/
-│   │   ├── lambda-role/
-│   │   ├── lambda-function/
-│   │   ├── http-api/
-│   │   ├── eventbridge/
-│   │   ├── sqs/
-│   │   ├── step-functions/
-│   │   ├── cognito/
-│   │   ├── observability/
-│   │   ├── kms/                  # F10 opcional
-│   │   └── dns/                  # F11 opcional
-│   ├── bootstrap/                # stack F0: S3 state, lockfile, Budgets
-│   └── stacks/
-│       ├── dev/                  # stack de la aplicacion
-│       ├── staging/              # al final (ligero)
-│       └── prod/                 # al final (ligero)
-└── build/                        # zips de Lambda (gitignored)
+│   └── terraform/
+│       ├── modules/
+│       │   ├── dynamodb/
+│       │   ├── lambda-role/
+│       │   ├── lambda-function/
+│       │   ├── http-api/
+│       │   ├── eventbridge/
+│       │   ├── sqs/
+│       │   ├── step-functions/
+│       │   ├── cognito/
+│       │   ├── observability/
+│       │   ├── kms/                  # F10 opcional
+│       │   └── dns/                  # F11 opcional
+│       ├── bootstrap/
+│       │   └── state/                # root module one-time: bucket S3 de state (+ Budgets)
+│       │       ├── versions.tf
+│       │       ├── providers.tf      # region, allowed_account_ids, default_tags
+│       │       ├── variables.tf
+│       │       ├── locals.tf
+│       │       ├── main.tf
+│       │       ├── outputs.tf
+│       │       ├── README.md
+│       │       └── terraform.tfvars.example
+│       └── environments/
+│           ├── dev/                  # root module de la aplicacion
+│           ├── staging/              # al final (ligero)
+│           └── prod/                 # al final (ligero)
+└── build/                            # zips de Lambda (gitignored)
 ```
+
+### 5.1 Layout de Terraform y estado
+
+- Todo el código Terraform vive bajo `infra/terraform/` (`modules/`, `bootstrap/state/`, `environments/`) para separar claramente la IaC de `services/` y `docs/`. Ver ADR 0006.
+- `infra/terraform/bootstrap/state/` es el **root module de bootstrap** que se ejecuta una sola vez para crear el bucket S3 de state remoto (y el presupuesto de la Fase 0). Usa el **state local por defecto** en `bootstrap/state/terraform.tfstate`, ignorado por Git; no declara `backend.tf` ni migra su state a S3.
+- Los entornos de aplicación viven en `infra/terraform/environments/<env>/` (primero `dev`) y usan backend S3 con la convención de keys `<env>/terraform.tfstate` (`dev/terraform.tfstate`, `staging/terraform.tfstate`, `prod/terraform.tfstate`) y `use_lockfile = true`; el lockfile nativo queda al lado (`*.tflock`).
+- Cada root stack configura `allowed_account_ids` en el provider AWS para abortar si las credenciales no pertenecen a la cuenta esperada.
+- Los valores sensibles o específicos del entorno viven en `terraform.tfvars` (ignorado); se versiona `terraform.tfvars.example` y se copia con `make tfvars-bootstrap` / `make tfvars`.
 
 ## 6. Flujo de una petición y de un evento
 

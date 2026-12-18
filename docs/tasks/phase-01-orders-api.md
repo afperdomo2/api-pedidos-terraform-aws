@@ -51,11 +51,11 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 + services/internal/logging/*.go
 + services/internal/httpapi/*.go
 + scripts/build-lambdas.sh
-+ infra/modules/dynamodb/{main,variables,outputs,versions}.tf
-+ infra/modules/lambda-role/{main,variables,outputs,versions}.tf
-+ infra/modules/lambda-function/{main,variables,outputs,versions}.tf
-+ infra/modules/http-api/{main,variables,outputs,versions}.tf
-+ infra/stacks/dev/main.tf (y ajustes en versions/providers/locals/outputs)
++ infra/terraform/modules/dynamodb/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/lambda-role/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/lambda-function/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/http-api/{main,variables,outputs,versions}.tf
++ infra/terraform/environments/dev/main.tf (y ajustes en versions/providers/locals/outputs)
 ~ docs/STATE.md
 ~ docs/tasks/phase-01-orders-api.md
 ~ docs/spec/api/examples.md (si se agregan ejemplos dev)
@@ -65,9 +65,9 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev fmt -check -recursive
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev fmt -check -recursive
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 export BASE_URL="<api-url-dev>"
 

@@ -39,11 +39,11 @@ Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el ev
 + services/cmd/outbox-publisher/main.go
 + services/internal/outbox/*.go
 + services/internal/events/*.go
-+ infra/modules/eventbridge/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/eventbridge/{main,variables,outputs,versions}.tf
 ~ services/cmd/orders-api/main.go
 ~ services/internal/repository/*.go
-~ infra/modules/dynamodb/*.tf (stream)
-~ infra/stacks/dev/main.tf
+~ infra/terraform/modules/dynamodb/*.tf (stream)
+~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md
 ~ docs/spec/iam-matrix.md
 ~ docs/tasks/phase-03-events.md
@@ -53,8 +53,8 @@ Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el ev
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 ```
 
 ```bash

@@ -32,11 +32,11 @@ Cifrar DynamoDB, SQS y CloudWatch Logs con una CMK propia, entendiendo key polic
 ## Archivos esperados (+ / ~)
 
 ```text
-+ infra/modules/kms/{main,variables,outputs,versions}.tf
-~ infra/stacks/dev/main.tf
-~ infra/modules/dynamodb/*.tf
-~ infra/modules/sqs/*.tf
-~ infra/modules/observability/*.tf
++ infra/terraform/modules/kms/{main,variables,outputs,versions}.tf
+~ infra/terraform/environments/dev/main.tf
+~ infra/terraform/modules/dynamodb/*.tf
+~ infra/terraform/modules/sqs/*.tf
+~ infra/terraform/modules/observability/*.tf
 ~ roles/políticas IAM de Lambdas y servicios (KMS)
 ~ docs/STATE.md
 ~ docs/spec/nfr.md
@@ -47,8 +47,8 @@ Cifrar DynamoDB, SQS y CloudWatch Logs con una CMK propia, entendiendo key polic
 ## Verificación (bash)
 
 ```bash
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 aws kms describe-key --key-id alias/orders-dev
 aws dynamodb describe-table --table-name orders-dev \

@@ -39,8 +39,8 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 ~ services/internal/validation/*.go
 ~ services/internal/repository/*.go
 ~ services/internal/httpapi/*.go
-~ infra/modules/dynamodb/*.tf
-~ infra/stacks/dev/main.tf
+~ infra/terraform/modules/dynamodb/*.tf
+~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md
 ~ docs/tasks/phase-02-idempotency-validation.md
 ~ docs/spec/api/examples.md
@@ -50,8 +50,8 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 export BASE_URL="<api-url-dev>"
 export KEY="test-key-$(date +%s)"

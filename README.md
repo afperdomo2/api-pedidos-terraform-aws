@@ -1,6 +1,6 @@
 # API de Pedidos Serverless (AWS + Go + Terraform)
 
-Proyecto de aprendizaje DevOps: API de pedidos/e-commerce orientada a eventos, 100% serverless en AWS, con Lambdas en Go (`provided.al2023`, `arm64`) y Terraform organizado por módulos y stacks.
+Proyecto de aprendizaje DevOps: API de pedidos/e-commerce orientada a eventos, 100% serverless en AWS, con Lambdas en Go (`provided.al2023`, `arm64`) y Terraform organizado por módulos y entornos.
 
 ## Estado actual
 

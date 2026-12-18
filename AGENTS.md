@@ -21,7 +21,7 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 
 - **No avanzar ni mezclar fases.** Al terminar una fase, detenerse y pedir confirmación al usuario.
 - **Una idea nueva por fase.** Cada fase debe ser un cambio pequeño, desplegable y verificable.
-- **No ejecutar `terraform apply` ni `terraform destroy` sin confirmación explícita** del usuario.
+- **Ejecución de Terraform:** el agente **no ejecuta comandos de Terraform** (`init`, `fmt`, `validate`, `plan`, `apply`, `destroy`, etc.) ni cambios en AWS por defecto. Entrega los comandos bash y el resultado esperado para que el usuario los ejecute. Si necesita ejecutar alguno, debe preguntar antes y esperar autorización explícita.
 - **Comandos bash** para WSL Ubuntu. `curl` siempre en sintaxis bash, nunca PowerShell.
 - **Terraform:** explicar cada recurso nuevo, argumentos importantes y dependencias. No inventar nombres de recursos, argumentos ni versiones de providers; verificar documentación vigente.
 - **IAM:** cada Lambda tiene su propio rol con mínimo privilegio desde la fase en que se crea. Explicar siempre con el esquema rol / trust policy / permissions policy.
@@ -34,7 +34,7 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 
 1. Leer `docs/STATE.md`, la task de la fase y las secciones de spec enlazadas.
 2. **Spec-first:** si la fase agrega o cambia comportamiento, actualizar primero `docs/spec/` (contratos OpenAPI/JSON Schema, modelo de datos, etc.) y los criterios de aceptación.
-3. Implementar código/IaC, compilar Lambdas, ejecutar `gofmt`, `go test`, `terraform fmt/validate/plan` (y `apply` solo con confirmación).
+3. Implementar código/IaC, compilar Lambdas, ejecutar `gofmt`/`go test` (código de aplicación). Para **Terraform**, entregar los comandos bash (`init`, `fmt`, `validate`, `plan`, `apply`, `destroy`) y esperar a que el usuario los ejecute y comparta la salida; solo ejecutar comandos de Terraform si el usuario lo autoriza explícitamente.
 4. Verificar con el checklist de la task; marcar checkboxes y completar la sección **Resultado y evidencia**.
 5. Actualizar `docs/STATE.md`, `docs/spec/iam-matrix.md` y `docs/plan/costs-and-risks.md` si cambiaron; crear/actualizar ADR si se tomó una decisión.
 6. Commit + tag `phase-NN` (cuando el repo Git esté inicializado en Fase 0). Destruir recursos de práctica si corresponde.
@@ -58,6 +58,6 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 
 ## Entorno de referencia
 
-- Región detectada en `~/.aws/config`: `us-east-2` (confirmar en AWS Settings antes de Fase 0; parametrizar por variable).
+- Región detectada en `~/.aws/config`: `us-east-2` (confirmar en AWS Settings si aplica; parametrizar por variable).
 - Cuenta en plan `FREE` con créditos de aprendizaje (consultado 2026-12-17: ~USD 177.83 restantes, vencimiento 2027-05-27). El consumo descuenta créditos; no hay cobro de bolsillo mientras el plan siga activo.
 - Herramientas detectadas en el entorno Linux: Terraform 1.17.3, Go 1.27.3, AWS CLI 2.42.5, jq 1.8.1. El usuario trabaja en Windows 11 + WSL Ubuntu. Las versiones exactas de providers se fijan en Fase 0.

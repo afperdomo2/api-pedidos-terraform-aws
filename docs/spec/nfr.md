@@ -54,7 +54,7 @@
 ## 5. Mantenibilidad
 
 - Módulos Terraform reutilizables: `dynamodb`, `lambda-role`, `lambda-function`, `http-api`, `eventbridge`, `sqs`, `step-functions`, `cognito`, `observability`, `kms` (opcional), `dns` (opcional).
-- Stacks con estado separado: `bootstrap` y `stacks/dev` (luego `staging`/`prod` ligeros).
+- Stacks con estado separado: `bootstrap/state` (state local) y `environments/dev` (state remoto S3; luego `staging`/`prod` ligeros).
 - Convención de nombres `<app>-<recurso>-<env>`; `default_tags` comunes (`App`, `Environment`, `ManagedBy`, `Project`, `Phase` si aplica).
 - Código Go idiomático: `gofmt`, `go vet`, `go test -race ./...`, interfaces pequeñas, inyección de reloj/IDs/cliente DynamoDB para tests.
 - Terraform: `terraform fmt -check -recursive`, `terraform validate`, `terraform plan` revisado.

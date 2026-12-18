@@ -36,10 +36,10 @@ Entregar notificaciones asíncronas y resilientes: regla EventBridge para evento
 ```text
 + services/cmd/notifier/main.go
 + services/internal/notifier/*.go
-+ infra/modules/sqs/{main,variables,outputs,versions}.tf
-~ infra/stacks/dev/main.tf
-~ infra/modules/eventbridge/*.tf
-~ infra/modules/dynamodb/*.tf (si hace falta habilitar TTL para Notification)
++ infra/terraform/modules/sqs/{main,variables,outputs,versions}.tf
+~ infra/terraform/environments/dev/main.tf
+~ infra/terraform/modules/eventbridge/*.tf
+~ infra/terraform/modules/dynamodb/*.tf (si hace falta habilitar TTL para Notification)
 ~ docs/STATE.md
 ~ docs/spec/iam-matrix.md
 ~ docs/tasks/phase-04-notifications.md
@@ -49,8 +49,8 @@ Entregar notificaciones asíncronas y resilientes: regla EventBridge para evento
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 ```
 
 ```bash

@@ -1,33 +1,33 @@
 # Runbook — Destruir recursos (terraform destroy)
 
-> Regla de `AGENTS.md`: no ejecutar `terraform destroy` sin confirmación explícita del usuario.
+> Regla de `AGENTS.md`: el agente no ejecuta comandos de Terraform; este runbook es para que el usuario ejecute los comandos.
 > Estado actual: no hay recursos AWS desplegados (Fase 0 pendiente).
 
 ## 1. Orden de destrucción
 
 ```text
-1) Destruir stack de aplicacion: infra/stacks/dev (luego staging/prod si existieran)
+1) Destruir stack de aplicacion: infra/terraform/environments/dev (luego staging/prod si existieran)
        |
        v
 2) Verificar que no queden recursos regionales de la app en us-east-2
        |
        v
 3) Si se quiere eliminar TODO: vaciar el bucket de estado o usar force_destroy consciente
-   y destruir infra/bootstrap (bucket S3 de estado + presupuesto)
+   y destruir infra/terraform/bootstrap/state (bucket S3 de estado + presupuesto)
 ```
 
-- `infra/stacks/dev` se destruye con `terraform destroy`; el bucket de estado y el presupuesto viven en `infra/bootstrap` y **no** se destruyen con el stack `dev`.
-- El bucket de estado contiene `bootstrap/terraform.tfstate` y `stacks/dev/terraform.tfstate`; mientras haya stacks o estados, no destruir el bucket.
+- `infra/terraform/environments/dev` se destruye con `terraform destroy`; el bucket de estado y el presupuesto viven en el root module `infra/terraform/bootstrap/state` y **no** se destruyen con el entorno `dev`.
+- El bucket de estado contiene los states remotos de los entornos (ej. `dev/terraform.tfstate`); el state del bootstrap es local (`infra/terraform/bootstrap/state/terraform.tfstate`, ignorado por Git) y no está en el bucket. Mientras haya entornos o states en el bucket, no destruir el bucket.
 - Si hay dominio (F11) o KMS (F10): destruir primero los recursos que usan la CMK/dominio y la clave al final (ventana de eliminación de KMS de 7 días en dev); en Route 53, eliminar registros/hosted zone solo si se decide no conservar el dominio.
 
 ## 2. Comandos bash (desde la raíz del repo)
 
 ```bash
 # 1. Revisar que destroy no borre algo inesperado (opcional: -refresh=false si el estado esta corrupto)
-terraform -chdir=infra/stacks/dev plan -destroy
+terraform -chdir=infra/terraform/environments/dev plan -destroy
 
 # 2. Destruir stack de aplicacion (con confirmacion del usuario)
-terraform -chdir=infra/stacks/dev destroy
+terraform -chdir=infra/terraform/environments/dev destroy
 
 # 3. Verificar que no queden recursos de la app (ejemplos de chequeos)
 aws dynamodb list-tables --region us-east-2
@@ -41,7 +41,7 @@ aws stepfunctions list-state-machines --region us-east-2 --query 'stateMachines[
 #    opcion A: vaciar el bucket manualmente (revisar antes que no haya stacks vivos)
 export STATE_BUCKET="<bucket-de-estado>"
 aws s3 rm "s3://${STATE_BUCKET}" --recursive
-terraform -chdir=infra/bootstrap destroy
+terraform -chdir=infra/terraform/bootstrap/state destroy
 #    opcion B: configurar force_destroy = true en el bucket de bootstrap de forma consciente y
 #    ejecutar terraform destroy (borra todos los objetos del bucket, incluido el estado).
 ```
@@ -51,13 +51,13 @@ terraform -chdir=infra/bootstrap destroy
 - `aws budgets describe-budgets` ya no muestra el presupuesto (si se destruyó bootstrap).
 - Billing/Budgets sin cargos nuevos; recordar que los créditos del plan FREE vencen ~2027-05-27 y la cuenta se cierra si no se actualiza.
 - Revisar log groups huérfanos creados fuera de Terraform (`/aws/lambda/...` sin retención): eliminarlos si existen.
-- Si se pierde el estado local de bootstrap, los recursos restantes se pueden importar o recrear; documentar en la task correspondiente.
+- Si se pierde el estado local de bootstrap (`infra/terraform/bootstrap/state/terraform.tfstate`), los recursos restantes se pueden importar o recrear; documentar en la task correspondiente.
 
 ## 4. Errores comunes al destruir
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `BucketNotEmpty` | Bucket de estado con objetos o versiones | Destruir stacks primero; luego vaciar objetos y versiones o usar `force_destroy` consciente |
+| `BucketNotEmpty` | Bucket de estado con objetos o versiones | Destruir los entornos primero; luego vaciar objetos y versiones o usar `force_destroy` consciente |
 | `ResourceInUseException` / dependencias | Orden incorrecto (p. ej. cola con DLQ, state machine con rol, log group con policy) | Revisar `terraform graph` / plan -destroy; Terraform suele resolver dependencias, pero políticas resource-based a veces requieren orden manual; revisar logs |
 | KMS `KMSInvalidStateException` / acceso denegado | Clave en ventana de eliminación o key policy mal configurada | Programar eliminación solo después de destruir recursos que la usan; no usar la clave para descifrar tras destruirla |
 | Cognito/ DynamoDB no se borran | `deletion_protection` activo | En dev debe estar desactivado; si no, cambiarlo con apply antes de destroy |

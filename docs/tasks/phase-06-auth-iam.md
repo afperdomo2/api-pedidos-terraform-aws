@@ -32,9 +32,9 @@ Proteger la API con Cognito + JWT authorizer, derivar `customerId` del claim `su
 ## Archivos esperados (+ / ~)
 
 ```text
-+ infra/modules/cognito/{main,variables,outputs,versions}.tf
-~ infra/modules/http-api/*.tf (authorizer y rutas)
-~ infra/stacks/dev/main.tf
++ infra/terraform/modules/cognito/{main,variables,outputs,versions}.tf
+~ infra/terraform/modules/http-api/*.tf (authorizer y rutas)
+~ infra/terraform/environments/dev/main.tf
 ~ services/cmd/orders-api/main.go
 ~ services/internal/httpapi/*.go
 ~ services/internal/validation/*.go
@@ -48,8 +48,8 @@ Proteger la API con Cognito + JWT authorizer, derivar `customerId` del claim `su
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 # Obtener token (ejemplo; ajustar IDs reales de user pool y app client)
 export USER_POOL_ID="<pool-id>"

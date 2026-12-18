@@ -33,9 +33,9 @@ Limitar el blast radius y el gasto: concurrencia reservada por Lambda, throttlin
 ## Archivos esperados (+ / ~)
 
 ```text
-~ infra/modules/lambda-function/*.tf (concurrencia, timeout, memoria)
-~ infra/modules/http-api/*.tf (throttling)
-~ infra/stacks/dev/main.tf
+~ infra/terraform/modules/lambda-function/*.tf (concurrencia, timeout, memoria)
+~ infra/terraform/modules/http-api/*.tf (throttling)
+~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md
 ~ docs/spec/nfr.md
 ~ docs/plan/costs-and-risks.md
@@ -45,8 +45,8 @@ Limitar el blast radius y el gasto: concurrencia reservada por Lambda, throttlin
 ## Verificación (bash)
 
 ```bash
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 # Ver configuración de concurrencia/timeout/memoria
 aws lambda get-function-configuration --function-name orders-api-dev \

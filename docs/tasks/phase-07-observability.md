@@ -38,14 +38,14 @@ Hacer observable todo el flujo: logs JSON con correlación, métricas de negocio
 ## Archivos esperados (+ / ~)
 
 ```text
-+ infra/modules/observability/{main,variables,outputs,versions}.tf
-~ infra/stacks/dev/main.tf
-~ infra/modules/http-api/*.tf (access logs)
++ infra/terraform/modules/observability/{main,variables,outputs,versions}.tf
+~ infra/terraform/environments/dev/main.tf
+~ infra/terraform/modules/http-api/*.tf (access logs)
 ~ services/internal/logging/*.go
 ~ services/cmd/*/main.go (instrumentación)
-~ infra/modules/lambda-function/*.tf (tracing_config)
-~ infra/modules/lambda-role/*.tf o políticas de roles (X-Ray)
-~ infra/modules/step-functions/*.tf (tracing)
+~ infra/terraform/modules/lambda-function/*.tf (tracing_config)
+~ infra/terraform/modules/lambda-role/*.tf o políticas de roles (X-Ray)
+~ infra/terraform/modules/step-functions/*.tf (tracing)
 ~ docs/STATE.md
 ~ docs/spec/nfr.md
 ~ docs/spec/iam-matrix.md
@@ -57,8 +57,8 @@ Hacer observable todo el flujo: logs JSON con correlación, métricas de negocio
 
 ```bash
 ./scripts/build-lambdas.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 ```
 
 ```bash

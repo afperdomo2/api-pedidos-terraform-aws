@@ -45,10 +45,10 @@ Orquestar el pedido con Step Functions Standard: reservar stock, cobrar con pasa
 + services/internal/saga/*.go
 + services/internal/payment/*.go
 + services/internal/repository/*.go (ampliaciones)
-+ infra/modules/step-functions/{main,variables,outputs,versions}.tf
-+ infra/modules/step-functions/definition.asl.json (o inline verificado)
++ infra/terraform/modules/step-functions/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/step-functions/definition.asl.json (o inline verificado)
 + scripts/seed-inventory.sh
-~ infra/stacks/dev/main.tf
+~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md
 ~ docs/spec/iam-matrix.md
 ~ docs/spec/saga.md
@@ -60,8 +60,8 @@ Orquestar el pedido con Step Functions Standard: reservar stock, cobrar con pasa
 ```bash
 ./scripts/build-lambdas.sh
 ./scripts/seed-inventory.sh
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 ```
 
 ```bash

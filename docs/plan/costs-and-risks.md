@@ -45,9 +45,9 @@
 
 ## 4. Destrucción y limpieza
 
-- Cada fase de práctica termina con `terraform destroy` del stack `dev` cuando el usuario decida no mantener los recursos.
-- `terraform destroy` del stack `dev` **no** destruye el bucket de estado ni el presupuesto (`bootstrap`).
-- El bucket de estado contiene los `.tfstate`; para destruir `bootstrap` al final hay que vaciar el bucket o usar `force_destroy` de forma consciente, después de haber destruido todos los stacks.
+- Cada fase de práctica termina con `terraform destroy` del entorno `dev` (`infra/terraform/environments/dev`) cuando el usuario decida no mantener los recursos.
+- `terraform destroy` del entorno `dev` **no** destruye el bucket de estado ni el presupuesto, que viven en el root module `infra/terraform/bootstrap/state`.
+- El bucket de estado contiene los `.tfstate` de los entornos (ej. `dev/terraform.tfstate`); el state del bootstrap es local en `infra/terraform/bootstrap/state/terraform.tfstate` y no vive en el bucket. Para destruir `bootstrap/state` al final hay que vaciar el bucket o usar `force_destroy` de forma consciente, después de haber destruido todos los entornos.
 - Mantener `deletion_protection = false` en DynamoDB y Cognito para `dev`; no habilitar PITR en `dev` (costo extra).
 - Runbook: `docs/runbooks/destroy.md`.
 
@@ -55,8 +55,8 @@
 
 | Categoría | Riesgo / error común | Prevención / diagnóstico |
 |---|---|---|
-| Terraform / estado | Estado local perdido o commiteado; bloqueo del bucket de estado | `.gitignore` para `*.tfstate*`; backend S3 con versioning y `use_lockfile = true`; migrar el estado de bootstrap al bucket; nunca borrar el bucket de estado con stacks vivos |
-| Terraform / destroy | `terraform destroy` falla por bucket no vacío o deletion protection | Destruir `stacks/dev` antes que `bootstrap`; vaciar el bucket de estado o usar `force_destroy` conscientemente; `deletion_protection = false` en dev |
+| Terraform / estado | Estado local perdido o commiteado; bloqueo del bucket de estado | `.gitignore` para `*.tfstate*`; state local del bootstrap en `infra/terraform/bootstrap/state/terraform.tfstate` (ignorado, no se migra); entornos con backend S3 versionado y `use_lockfile = true`; nunca borrar el bucket de estado con entornos vivos |
+| Terraform / destroy | `terraform destroy` falla por bucket no vacío o deletion protection | Destruir `environments/dev` antes que `bootstrap/state`; vaciar el bucket de estado o usar `force_destroy` conscientemente; `deletion_protection = false` en dev |
 | Terraform / regiones | Recursos creados en región distinta a la del proyecto; bucket S3 con nombre ya existente | Región fija por variable (detectada: `us-east-2`); nombre de bucket con account ID o `bucket_prefix`; no usar providers alias en otras regiones |
 | Terraform / providers | Versiones sin fijar que rompen en una actualización | `required_version` y `required_providers` con rango verificado en F0; commitear `.terraform.lock.hcl`; no inventar versiones: se fija al ejecutar `terraform init` |
 | Go / Lambda | `Runtime.ExitError` o `exec format error` | Compilar `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`, binario `bootstrap` en la raíz del zip, `runtime = "provided.al2023"`, `architectures = ["arm64"]`, `handler = "bootstrap"`; usar `source_code_hash` |

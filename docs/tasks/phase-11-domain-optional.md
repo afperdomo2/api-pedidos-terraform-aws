@@ -32,9 +32,9 @@ Exponer la API con un dominio propio y TLS usando ACM regional + API Gateway cus
 ## Archivos esperados (+ / ~)
 
 ```text
-+ infra/modules/dns/{main,variables,outputs,versions}.tf
-~ infra/stacks/dev/main.tf
-~ infra/modules/http-api/*.tf (o dominio en stack)
++ infra/terraform/modules/dns/{main,variables,outputs,versions}.tf
+~ infra/terraform/environments/dev/main.tf
+~ infra/terraform/modules/http-api/*.tf (o dominio en stack)
 ~ docs/STATE.md
 ~ docs/spec/api/openapi.yaml
 ~ docs/spec/api/examples.md
@@ -46,8 +46,8 @@ Exponer la API con un dominio propio y TLS usando ACM regional + API Gateway cus
 ## Verificación (bash)
 
 ```bash
-terraform -chdir=infra/stacks/dev validate
-terraform -chdir=infra/stacks/dev plan
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev plan
 
 export BASE_URL="https://<tu-dominio>"
 

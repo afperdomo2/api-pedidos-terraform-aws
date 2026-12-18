@@ -1,26 +1,28 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-18 (Fase 0 en progreso: puntos 1–3 completados; sin recursos AWS).
+> Última actualización: 2026-12-18 (Fase 0 en progreso: puntos 1–4 completados + ajustes de layout; sin recursos AWS).
 
 ## Resumen
 
-- **Fase en ejecución:** Fase 0 — Base, estado remoto y presupuesto (`in_progress`, puntos 1–3 de 11).
+- **Fase en ejecución:** Fase 0 — Base, estado remoto y presupuesto (`in_progress`, puntos 1–4 de 11).
 - **Fases completadas:** ninguna (0/12).
-- **Próxima acción:** continuar Fase 0 desde el punto 4 (crear `infra/bootstrap/`).
+- **Próxima acción:** continuar Fase 0 desde el punto 5 (bucket S3 de estado en `infra/terraform/bootstrap/state/`).
 - **Infraestructura desplegada:** ninguna.
 - **Limpieza pendiente:** no.
 - **Repositorio Git:** inicializado en rama `main` con `.gitignore`; sin commit todavía (se crea al cerrar la fase).
 - **Región:** `us-east-2` (detectada en `~/.aws/config` y usada en la consulta de identidad; confirmar en AWS Settings si aún no se hizo).
 - **Plan/créditos AWS:** `FREE` / `ACTIVE`; créditos restantes ~USD 177.82; vencimiento 2027-05-27 (consultado 2026-12-18).
 - **Presupuesto:** pendiente de crear en Fase 0 (límite propuesto: USD 10/mes con alertas).
-- **Makefile base:** creado con objetivos `fmt`, `fmt-check`, `init`, `init-bootstrap`, `validate`, `plan`, `apply`, `destroy` y equivalentes de bootstrap.
+- **Makefile base:** objetivos `fmt`, `fmt-check`, `tfvars`, `tfvars-bootstrap`, `init`, `init-bootstrap`, `validate`, `validate-bootstrap`, `validate-stack`, `plan`, `plan-bootstrap`, `apply`, `apply-bootstrap`, `destroy`, `destroy-bootstrap`; `ENV ?= dev`.
+- **Terraform en este repo:** `infra/terraform/` (`bootstrap/state/` como root module one-time con state local, `modules/` y `environments/<env>/` con backend S3 `key = "<env>/terraform.tfstate"`); state local del bootstrap en `infra/terraform/bootstrap/state/terraform.tfstate` (ignorado por Git, no se migra a S3); provider con `allowed_account_ids` y `default_tags`.
+- **Regla de ejecución:** el agente no ejecuta comandos de Terraform; entrega comandos bash al usuario y solo ejecuta si el usuario lo autoriza explícitamente (ver `AGENTS.md`).
 
 ## Avance por fase
 
 | Fase | Nombre | Estado | Evidencia |
 |---|---|---|---|
-| 0 | Base, estado remoto y presupuesto | `in_progress` | Puntos 1–3 completados 2026-12-18: identidad/plan verificados, Git + `.gitignore`, Makefile base |
+| 0 | Base, estado remoto y presupuesto | `in_progress` | Puntos 1–4 completados 2026-12-18: identidad/plan, Git + `.gitignore`, Makefile base y root module `infra/terraform/bootstrap/state` (sin `backend.tf`; state local por defecto; `allowed_account_ids`, `locals.tf`, `terraform.tfvars.example`, `terraform.tfvars` real ignorado, `README.md`) + ADR 0006. Verificación Terraform pendiente del usuario tras la alineación |
 | 1 | API mínima de pedidos | `todo` | — |
 | 2 | Idempotencia y validación | `todo` | — |
 | 3 | Eventos: Streams + outbox + EventBridge | `todo` | — |
@@ -38,6 +40,7 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 ## Hecho fuera de fase
 
 - Estructura SDD creada en `docs/` (`plan/`, `spec/`, `tasks/`, `adr/`, `runbooks/`) y guías `AGENTS.md` / `README.md`.
+- Ajustes de layout aplicados el 2026-12-18 (alineado con `my_pets_monorepo`): Terraform en `infra/terraform/`; root module de bootstrap en `infra/terraform/bootstrap/state/` con state local por defecto y sin `backend.tf`; entornos futuros en `infra/terraform/environments/<env>/` con keys `<env>/terraform.tfstate`; `allowed_account_ids`, `locals.tf`, `terraform.tfvars.example` y targets `tfvars`/`tfvars-bootstrap` (ADR 0006).
 
 ## Decisiones pendientes o por confirmar
 
