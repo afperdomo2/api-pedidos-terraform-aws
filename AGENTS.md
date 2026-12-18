@@ -1,0 +1,63 @@
+# AGENTS.md — Guía para agentes y colaboradores
+
+## Propósito
+
+Proyecto de aprendizaje DevOps: API de pedidos/e-commerce orientada a eventos, 100% serverless en AWS, Lambdas en Go y Terraform.
+
+- **Explicaciones y documentación:** español.
+- **Código, nombres de recursos, variables, logs y respuestas de la API:** inglés.
+- **Diagramas:** siempre ASCII (nunca Mermaid).
+
+## Antes de actuar: orden de lectura
+
+1. `docs/STATE.md` — estado actual, fase en curso y próxima acción.
+2. `docs/tasks/phase-NN-*.md` — tarea de la fase actual (o siguiente).
+3. Secciones relevantes de `docs/spec/` y `docs/plan/`.
+4. ADRs relacionados en `docs/adr/`.
+
+No es necesario leer todos los docs completos; leer solo lo enlazado por la task actual.
+
+## Reglas del proyecto
+
+- **No avanzar ni mezclar fases.** Al terminar una fase, detenerse y pedir confirmación al usuario.
+- **Una idea nueva por fase.** Cada fase debe ser un cambio pequeño, desplegable y verificable.
+- **No ejecutar `terraform apply` ni `terraform destroy` sin confirmación explícita** del usuario.
+- **Comandos bash** para WSL Ubuntu. `curl` siempre en sintaxis bash, nunca PowerShell.
+- **Terraform:** explicar cada recurso nuevo, argumentos importantes y dependencias. No inventar nombres de recursos, argumentos ni versiones de providers; verificar documentación vigente.
+- **IAM:** cada Lambda tiene su propio rol con mínimo privilegio desde la fase en que se crea. Explicar siempre con el esquema rol / trust policy / permissions policy.
+- **Costos:** sin NAT Gateway, WAF, Aurora, OpenSearch ni DynamoDB Global Tables. Retención de logs: 7 días. Presupuesto con alertas desde Fase 0. Cifrado administrado por AWS por defecto; KMS propio es opcional (Fase 10).
+- **Seguridad:** no commitear secretos, `*.tfstate*`, `terraform.tfvars` reales, `build/` ni artefactos. La API es pública solo en `dev` durante F1–F5 y se protege con Cognito en F6.
+- **Idioma de recursos:** nombres con convención `<app>-<recurso>-<env>` (ej. `orders-api-dev`, `orders-bus-dev`); etiquetas comunes vía `default_tags`.
+- **Planes y procesos complejos:** al presentar un plan o explicar procesos complejos (flujos de eventos, sagas, permisos IAM, despliegues, diagnóstico), incluir diagramas ASCII o flujos paso a paso que ayuden a entender mejor el plan. Los diagramas siempre en ASCII, nunca Mermaid.
+
+## Flujo de trabajo por fase
+
+1. Leer `docs/STATE.md`, la task de la fase y las secciones de spec enlazadas.
+2. **Spec-first:** si la fase agrega o cambia comportamiento, actualizar primero `docs/spec/` (contratos OpenAPI/JSON Schema, modelo de datos, etc.) y los criterios de aceptación.
+3. Implementar código/IaC, compilar Lambdas, ejecutar `gofmt`, `go test`, `terraform fmt/validate/plan` (y `apply` solo con confirmación).
+4. Verificar con el checklist de la task; marcar checkboxes y completar la sección **Resultado y evidencia**.
+5. Actualizar `docs/STATE.md`, `docs/spec/iam-matrix.md` y `docs/plan/costs-and-risks.md` si cambiaron; crear/actualizar ADR si se tomó una decisión.
+6. Commit + tag `phase-NN` (cuando el repo Git esté inicializado en Fase 0). Destruir recursos de práctica si corresponde.
+7. Entregar el resumen de la fase y detenerse.
+
+## Fuentes de verdad
+
+| Pregunta | Archivo |
+|---|---|
+| ¿Dónde estamos y qué sigue? | `docs/STATE.md` |
+| ¿Cómo está diseñado y por qué? | `docs/plan/architecture.md`, `docs/adr/` |
+| ¿En qué orden y a qué costo? | `docs/plan/phases.md`, `docs/plan/costs-and-risks.md` |
+| ¿Qué debe hacer el sistema? | `docs/spec/requirements.md`, `docs/spec/domain-model.md` |
+| ¿Cuál es el contrato HTTP? | `docs/spec/api/openapi.yaml` |
+| ¿Cuáles son los eventos? | `docs/spec/events/envelope.schema.json`, `docs/spec/events/events.md` |
+| ¿Cómo se modelan los datos? | `docs/spec/data-model.md` |
+| ¿Cómo funciona la saga? | `docs/spec/saga.md` |
+| ¿Qué permisos tiene cada rol? | `docs/spec/iam-matrix.md` |
+| ¿Qué tareas tiene la fase? | `docs/tasks/phase-NN-*.md` |
+| ¿Cómo destruir o diagnosticar? | `docs/runbooks/` |
+
+## Entorno de referencia
+
+- Región detectada en `~/.aws/config`: `us-east-2` (confirmar en AWS Settings antes de Fase 0; parametrizar por variable).
+- Cuenta en plan `FREE` con créditos de aprendizaje (consultado 2026-12-17: ~USD 177.83 restantes, vencimiento 2027-05-27). El consumo descuenta créditos; no hay cobro de bolsillo mientras el plan siga activo.
+- Herramientas detectadas en el entorno Linux: Terraform 1.17.3, Go 1.27.3, AWS CLI 2.42.5, jq 1.8.1. El usuario trabaja en Windows 11 + WSL Ubuntu. Las versiones exactas de providers se fijan en Fase 0.

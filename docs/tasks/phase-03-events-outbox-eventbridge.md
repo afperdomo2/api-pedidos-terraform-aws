@@ -1,0 +1,93 @@
+---
+phase: 3
+name: events-outbox-eventbridge
+status: todo
+depends_on: [2]
+---
+
+# Fase 3 — Eventos: Streams + outbox + EventBridge
+
+## Objetivo
+
+Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el evento en la misma transacción del pedido, consumir DynamoDB Streams con una Lambda publicadora y enviarlo a un bus EventBridge con regla de auditoría a CloudWatch Logs.
+
+## Referencias
+
+- `docs/spec/requirements.md` (FR-4)
+- `docs/spec/data-model.md` (Outbox, Streams)
+- `docs/spec/events/events.md`, `docs/spec/events/envelope.schema.json`
+- `docs/spec/iam-matrix.md` (outbox-publisher, resource policy de logs)
+- `docs/plan/architecture.md` (ADR 0003, 0005)
+
+## Tareas atómicas
+
+- [ ] Spec-first: validar/ajustar `events.md` y `envelope.schema.json` con el evento real; agregar ejemplos si cambian.
+- [ ] Extender la transacción de `orders-api` para incluir `OUTBOX#<eventId>` con `OrderCreated` (`PENDING`) usando `detail` conforme al JSON Schema.
+- [ ] Habilitar Streams en la tabla (`NEW_AND_OLD_IMAGES`); crear log group de auditoría `/aws/events/orders-<env>` con retención 7 días y la resource policy para EventBridge (verificar forma exacta en docs AWS).
+- [ ] Crear módulo `eventbridge` (bus `orders-bus-<env>`, reglas y targets).
+- [ ] Crear Lambda `outbox-publisher` + rol propio:
+  - ESM de Streams con `starting_position` definido y `ReportBatchItemFailures` si aplica.
+  - Filtrar `OutboxEvent`/`PENDING`, publicar con `events:PutEvents`, actualizar outbox a `PUBLISHED` condicionalmente, devolver `batchItemFailures`.
+  - Permisos: Streams (`DescribeStream`, `GetRecords`, `GetShardIterator`, `ListStreams`), `UpdateItem` tabla, `events:PutEvents` bus, logs propios.
+- [ ] Regla `audit`: `source = com.orders.service` (todos los tipos) -> CloudWatch Logs `/aws/events/orders-<env>`.
+- [ ] Probar: crear pedido, confirmar aparece `OUTBOX` `PUBLISHED` en DynamoDB, evento en log group de auditoría; simular fallo del publisher y verificar reintento/duplicado benigno.
+- [ ] Actualizar evidencia, `STATE.md`, `iam-matrix.md` y tag `phase-03`.
+
+## Archivos esperados (+ / ~)
+
+```text
++ services/cmd/outbox-publisher/main.go
++ services/internal/outbox/*.go
++ services/internal/events/*.go
++ infra/modules/eventbridge/{main,variables,outputs,versions}.tf
+~ services/cmd/orders-api/main.go
+~ services/internal/repository/*.go
+~ infra/modules/dynamodb/*.tf (stream)
+~ infra/stacks/dev/main.tf
+~ docs/STATE.md
+~ docs/spec/iam-matrix.md
+~ docs/tasks/phase-03-events.md
+```
+
+## Verificación (bash)
+
+```bash
+./scripts/build-lambdas.sh
+terraform -chdir=infra/stacks/dev validate
+terraform -chdir=infra/stacks/dev plan
+```
+
+```bash
+# Crear pedido con idempotencia (dev)
+curl -sS -X POST "${BASE_URL}/orders" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":1599}],"paymentMethod":"card_ok"}'
+
+# Ver item outbox
+aws dynamodb query \
+  --table-name orders-dev \
+  --key-condition-expression "PK = :pk" \
+  --expression-attribute-values '{":pk":{"S":"OUTBOX#<event-id>"}}'
+
+# Ver eventos de auditoría
+aws logs tail /aws/events/orders-dev --since 5m --format short
+```
+
+Resultado esperado: item outbox `status=PUBLISHED`; log de auditoría con `detail-type=OrderCreated`, `source=com.orders.service`, `schemaVersion=1`; sin errores en logs del publisher.
+
+## Definition of Done
+
+- [ ] No se puede crear un pedido sin su evento outbox (misma transacción).
+- [ ] Publisher idempotente: reentrega no duplica efectos (condición `PENDING -> PUBLISHED`).
+- [ ] Regla de auditoría funcionando con retención 7 días y resource policy acotada.
+- [ ] Diagrama IAM del publisher y de las resource policies explicado.
+- [ ] `STATE.md`, `iam-matrix.md` actualizados y tag `phase-03`.
+
+## Resultado y evidencia
+
+- Fecha:
+- Eventos observados:
+- Incidencias / ajustes:
+- Aprendizajes clave:
+- Pendientes / deuda:
