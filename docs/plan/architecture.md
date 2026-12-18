@@ -233,9 +233,9 @@ api-pedidos-terraform-aws/
 │       │       ├── README.md
 │       │       └── terraform.tfvars.example
 │       └── environments/
-│           ├── dev/                  # root module de la aplicacion
-│           ├── staging/              # al final (ligero)
-│           └── prod/                 # al final (ligero)
+│           ├── dev/                  # root module de la aplicacion (creado, sin recursos)
+│           ├── prod/                 # root module de produccion (creado, sin recursos)
+│           └── staging/              # al final (ligero, pendiente)
 └── build/                            # zips de Lambda (gitignored)
 ```
 
@@ -245,7 +245,7 @@ api-pedidos-terraform-aws/
 - `infra/terraform/bootstrap/state/` es el **root module de bootstrap** que se ejecuta una sola vez para crear el bucket S3 de state remoto (y el presupuesto de la Fase 0). Usa el **state local por defecto** en `bootstrap/state/terraform.tfstate`, ignorado por Git; no declara `backend.tf` ni migra su state a S3.
 - Los entornos de aplicación viven en `infra/terraform/environments/<env>/` (primero `dev`) y usan backend S3 con la convención de keys `<env>/terraform.tfstate` (`dev/terraform.tfstate`, `staging/terraform.tfstate`, `prod/terraform.tfstate`) y `use_lockfile = true`; el lockfile nativo queda al lado (`*.tflock`).
 - Cada root stack configura `allowed_account_ids` en el provider AWS para abortar si las credenciales no pertenecen a la cuenta esperada.
-- Los valores sensibles o específicos del entorno viven en `terraform.tfvars` (ignorado); se versiona `terraform.tfvars.example` y se copia con `make tfvars-bootstrap` / `make tfvars`.
+- Los valores sensibles o específicos del entorno viven en `terraform.tfvars` (ignorado); se versiona `terraform.tfvars.example` y se copia con `make tf-bootstrap-tfvars`, `make tf-dev-tfvars` o `make tf-prod-tfvars`.
 
 ## 6. Flujo de una petición y de un evento
 

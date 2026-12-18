@@ -31,3 +31,13 @@ variable "allowed_account_ids" {
     error_message = "allowed_account_ids debe contener al menos un ID de cuenta de AWS de 12 dígitos."
   }
 }
+
+variable "state_bucket_name" {
+  description = "Nombre global único del bucket S3 para el state remoto de Terraform."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket_name))
+    error_message = "state_bucket_name debe ser un nombre válido de bucket S3 (3-63 caracteres, minúsculas, dígitos, puntos o guiones)."
+  }
+}

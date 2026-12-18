@@ -1,0 +1,10 @@
+# Copia este archivo a terraform.tfvars y reemplaza los valores de ejemplo.
+# terraform.tfvars está en .gitignore; no commitees valores reales de tu cuenta.
+
+aws_region   = "us-east-2"
+project_name = "orders"
+environment  = "dev"
+
+# Reemplaza por el/los ID(s) reales de 12 dígitos de tu(s) cuenta(s) AWS.
+# Esta protección evita ejecutar Terraform con credenciales de la cuenta equivocada.
+allowed_account_ids = ["<AWS_ACCOUNT_ID>"]

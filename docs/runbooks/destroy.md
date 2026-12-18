@@ -6,17 +6,19 @@
 ## 1. Orden de destrucción
 
 ```text
-1) Destruir stack de aplicacion: infra/terraform/environments/dev (luego staging/prod si existieran)
+1) Destruir entornos: infra/terraform/environments/dev y prod (si existieran)
        |
        v
 2) Verificar que no queden recursos regionales de la app en us-east-2
        |
        v
-3) Si se quiere eliminar TODO: vaciar el bucket de estado o usar force_destroy consciente
-   y destruir infra/terraform/bootstrap/state (bucket S3 de estado + presupuesto)
+3) Si se quiere eliminar TODO: vaciar el bucket de estado (quitar antes
+   prevent_destroy del bucket) y destruir infra/terraform/bootstrap/state
+   (bucket S3 de estado + presupuesto)
 ```
 
-- `infra/terraform/environments/dev` se destruye con `terraform destroy`; el bucket de estado y el presupuesto viven en el root module `infra/terraform/bootstrap/state` y **no** se destruyen con el entorno `dev`.
+- `infra/terraform/environments/dev` y `infra/terraform/environments/prod` se destruyen con `terraform destroy`; el bucket de estado y el presupuesto viven en el root module `infra/terraform/bootstrap/state` y **no** se destruyen con los entornos.
+- El bucket `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` tiene `prevent_destroy = true`; para destruirlo hay que quitar esa protección de forma consciente y vaciar el bucket primero.
 - El bucket de estado contiene los states remotos de los entornos (ej. `dev/terraform.tfstate`); el state del bootstrap es local (`infra/terraform/bootstrap/state/terraform.tfstate`, ignorado por Git) y no está en el bucket. Mientras haya entornos o states en el bucket, no destruir el bucket.
 - Si hay dominio (F11) o KMS (F10): destruir primero los recursos que usan la CMK/dominio y la clave al final (ventana de eliminación de KMS de 7 días en dev); en Route 53, eliminar registros/hosted zone solo si se decide no conservar el dominio.
 
@@ -25,9 +27,11 @@
 ```bash
 # 1. Revisar que destroy no borre algo inesperado (opcional: -refresh=false si el estado esta corrupto)
 terraform -chdir=infra/terraform/environments/dev plan -destroy
+terraform -chdir=infra/terraform/environments/prod plan -destroy
 
-# 2. Destruir stack de aplicacion (con confirmacion del usuario)
+# 2. Destruir entornos (con confirmacion del usuario; tambien: make tf-dev-destroy CONFIRM=dev / make tf-prod-destroy CONFIRM=prod)
 terraform -chdir=infra/terraform/environments/dev destroy
+terraform -chdir=infra/terraform/environments/prod destroy
 
 # 3. Verificar que no queden recursos de la app (ejemplos de chequeos)
 aws dynamodb list-tables --region us-east-2

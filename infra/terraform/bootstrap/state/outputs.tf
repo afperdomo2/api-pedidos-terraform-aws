@@ -1,3 +1,9 @@
-# Los outputs se agregan a medida que se crean los recursos del bootstrap:
-# - Punto 5: nombre y ARN del bucket de estado.
-# - Punto 6: nombre del presupuesto.
+output "state_bucket_name" {
+  description = "Nombre del bucket S3 usado para el state remoto de Terraform."
+  value       = aws_s3_bucket.tfstate.bucket
+}
+
+output "state_bucket_arn" {
+  description = "ARN del bucket S3 usado para el state remoto de Terraform."
+  value       = aws_s3_bucket.tfstate.arn
+}

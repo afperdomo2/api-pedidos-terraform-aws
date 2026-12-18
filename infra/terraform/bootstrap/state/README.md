@@ -1,15 +1,27 @@
 # Bootstrap del state de Terraform
 
-Root module de Terraform que se ejecuta **una sola vez** para crear el bucket S3 dedicado que usará el state remoto de los entornos de la aplicación (`dev`, y luego `staging`/`prod`).
+Root module de Terraform que se ejecuta **una sola vez** para crear el bucket S3 dedicado que usará el state remoto de los entornos de la aplicación (`dev` y `prod`).
 
 No es un entorno de aplicación. Se llama `state` porque su responsabilidad principal es provisionar el bucket de state remoto.
 
 ## Estado actual de la Fase 0
 
-El esqueleto del root module ya existe; los recursos se agregan en los siguientes puntos de la Fase 0:
+- **Punto 5 implementado:** el bucket S3 de state y sus configuraciones ya están definidos en `main.tf` y los outputs en `outputs.tf`. Pendiente que el usuario ejecute `terraform init/plan/apply`.
+- **Punto 6 pendiente:** presupuesto mensual de AWS Budgets con notificaciones por email (se agregará en este mismo root module).
 
-- **Punto 5 (pendiente):** bucket S3 de state (versioning, SSE-S3, Block Public Access, ownership controls y política TLS-only).
-- **Punto 6 (pendiente):** presupuesto mensual de AWS Budgets con notificaciones por email.
+## Recursos que crea `main.tf`
+
+| Recurso | Configuración |
+|---|---|
+| `aws_s3_bucket.tfstate` | Bucket de state con `Name` y `Purpose=terraform-state`; `lifecycle.prevent_destroy = true` |
+| `aws_s3_bucket_ownership_controls` | `BucketOwnerEnforced` (ACLs deshabilitadas) |
+| `aws_s3_bucket_public_access_block` | Bloqueo total de acceso público |
+| `aws_s3_bucket_versioning` | `Enabled` |
+| `aws_s3_bucket_server_side_encryption_configuration` | SSE-S3 (`AES256`) |
+| `aws_s3_bucket_lifecycle_configuration` | Aborta multipart incompletos a 7 días y expira versiones no actuales a 90 días |
+| `aws_s3_bucket_policy` + `aws_iam_policy_document` | Deniega `s3:*` sin TLS (`aws:SecureTransport = false`) |
+
+`prevent_destroy = true` evita borrar el bucket por accidente. Para destruirlo (por ejemplo al finalizar todo el aprendizaje) hay que quitar esa protección de forma consciente y vaciar el bucket; ver `docs/runbooks/destroy.md`.
 
 ## Por qué usa state local
 
@@ -32,8 +44,8 @@ infra/terraform/bootstrap/state/
 | `providers.tf` | Provider AWS: región, `allowed_account_ids` y `default_tags` |
 | `variables.tf` | Variables de entrada con validaciones |
 | `locals.tf` | Tags comunes |
-| `main.tf` | Recursos del bootstrap (S3 en el punto 5, Budgets en el punto 6) |
-| `outputs.tf` | Outputs del bootstrap (se agregan en los puntos 5 y 6) |
+| `main.tf` | Bucket S3 de state y sus configuraciones |
+| `outputs.tf` | `state_bucket_name` y `state_bucket_arn` |
 | `terraform.tfvars.example` | Ejemplo versionado de variables |
 | `.terraform.lock.hcl` | Versión exacta y checksums del provider (versionado) |
 
@@ -44,16 +56,17 @@ infra/terraform/bootstrap/state/
 | `aws_region` | `string` | `us-east-2` | Región de AWS para el bootstrap y el bucket de estado |
 | `project_name` | `string` | `orders` | Nombre corto del proyecto para etiquetas y nombres |
 | `allowed_account_ids` | `list(string)` | — (obligatoria) | IDs de cuenta AWS permitidos (12 dígitos); evita aplicar con credenciales de otra cuenta |
+| `state_bucket_name` | `string` | — (obligatoria) | Nombre global único del bucket S3 de state (3–63 caracteres, minúsculas, dígitos, puntos o guiones) |
 
 `terraform.tfvars` está ignorado por Git. Se versiona solo `terraform.tfvars.example`:
 
 ```bash
-make tfvars-bootstrap
+make tf-bootstrap-tfvars
 # o manualmente:
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real.
+Reemplaza los placeholders por el account ID real y el nombre real del bucket.
 
 ## Uso (lo ejecuta el usuario)
 
@@ -62,9 +75,10 @@ Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real.
 Desde la raíz del repo:
 
 ```bash
-make init-bootstrap
-make plan-bootstrap
-make apply-bootstrap
+make tf-bootstrap-init
+make tf-bootstrap-plan
+make tf-bootstrap-apply
+make tf-bootstrap-output
 ```
 
 O directamente en este directorio:
@@ -73,35 +87,26 @@ O directamente en este directorio:
 terraform init
 terraform fmt -recursive
 terraform validate
-terraform plan -out=tfplan
-terraform show tfplan
-terraform apply tfplan
+terraform plan -out=bootstrap.tfplan
+terraform show bootstrap.tfplan
+terraform apply bootstrap.tfplan
 ```
 
-Después del `apply` se pueden consultar los outputs:
+Outputs esperados tras el apply:
 
-```bash
-terraform output state_bucket_name
-terraform output state_bucket_arn
-```
+- `state_bucket_name`: nombre del bucket creado.
+- `state_bucket_arn`: ARN del bucket.
 
 ## Después del bootstrap
 
-Cuando existan los entornos (por ejemplo `infra/terraform/environments/dev/`), cada uno configura su `backend.tf` apuntando al bucket creado por este root module:
+Los entornos `dev` y `prod` ya tienen su `backend.tf` apuntando a este bucket:
 
-```hcl
-terraform {
-  backend "s3" {
-    bucket       = "<state_bucket_name>"
-    key          = "dev/terraform.tfstate"
-    region       = "us-east-2"
-    encrypt      = true
-    use_lockfile = true
-  }
-}
-```
+| Entorno | Bucket | Key |
+|---|---|---|
+| `dev` | `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` | `dev/terraform.tfstate` |
+| `prod` | `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` | `prod/terraform.tfstate` |
 
-Convención de keys por entorno: `<env>/terraform.tfstate` (`dev/terraform.tfstate`, `staging/terraform.tfstate`, `prod/terraform.tfstate`). Cada entorno ejecuta `terraform init` en su propio directorio.
+Cuando el bucket exista, desde cada entorno se ejecuta `make tf-dev-init` / `make tf-prod-init` según corresponda.
 
 ## Referencias
 

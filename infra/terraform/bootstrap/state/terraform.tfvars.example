@@ -7,3 +7,6 @@ project_name = "orders"
 # Reemplaza por el/los ID(s) reales de 12 dígitos de tu(s) cuenta(s) AWS.
 # Esta protección evita ejecutar Terraform con credenciales de la cuenta equivocada.
 allowed_account_ids = ["<AWS_ACCOUNT_ID>"]
+
+# Reemplaza por un nombre único global para el bucket del state de Terraform.
+state_bucket_name = "orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2"
