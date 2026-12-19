@@ -2,15 +2,27 @@
 package main
 
 import (
+	"context"
+	"log"
+
 	"github.com/aws/aws-lambda-go/lambda"
+
+	"orders-api/internal/config"
+	"orders-api/internal/httpapi"
+	"orders-api/internal/repository"
 )
 
 func main() {
-	lambda.Start(handler)
-}
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
 
-// handler es un placeholder: en los siguientes puntos de la Fase 1 se implementa
-// el handler real para API Gateway HTTP API (payload v2.0).
-func handler() error {
-	return nil
+	repo, err := repository.NewDynamoDBRepository(context.Background(), cfg.TableName)
+	if err != nil {
+		log.Fatalf("create repository: %v", err)
+	}
+
+	handler := httpapi.NewHandler(repo)
+	lambda.Start(handler.Handle)
 }

@@ -27,7 +27,7 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 
 - [x] Spec-first: ajustar `openapi.yaml`/notas de transición si hace falta; dejar claro el contrato F1 vs objetivo F6.
 - [x] Crear `services/go.mod` y estructura `services/cmd/orders-api`, `services/internal/{config,domain,validation,repository,logging,httpapi}` con SDK de AWS v2 (`aws-lambda-go`, `dynamodb`).
-- [ ] Implementar validación, cálculo de totales en centavos, IDs UUID, timestamps UTC y `TransactWriteItems` (Order META + ITEM#sku).
+- [x] Implementar validación, cálculo de totales en centavos, IDs UUID, timestamps UTC y `TransactWriteItems` (Order META + ITEM#sku).
 - [ ] Implementar `GET /orders/{id}` con `Query` por PK y respuesta 404 `ORDER_NOT_FOUND` si no existe.
 - [ ] Logs JSON con `log/slog` (estructura básica; se amplía en F7), sin PII sensible.
 - [ ] Crear `scripts/build-lambdas.sh`: compilar `GOOS=linux GOARCH=arm64 CGO_ENABLED=0` con `-tags lambda.norpc`, binario `bootstrap` en raíz del zip en `build/`.
@@ -100,6 +100,8 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 - **Punto 1 (spec-first, 2026-12-19):** `docs/spec/api/openapi.yaml` ahora declara explícitamente que es el contrato objetivo F6+ y agrega `x-dev-transition` con el contrato efectivo F1 (dev: sin JWT, `customerId` requerido en body, `Idempotency-Key` no exigido, GET sin ownership), F2–F5 (`Idempotency-Key` obligatorio) y F6+ (JWT + ownership). Se actualizaron descripciones de `POST /orders`, `GET /orders/{orderId}`, parámetro `Idempotency-Key`, `CreateOrderRequest` y `cognitoJwt`. `docs/spec/api/examples.md` agrega tabla de contrato por fase y sección **Contrato efectivo F1** con `curl` bash (POST sin auth/key con `customerId`, GET sin auth); F2–F5 queda separado. Pendiente continuar desde el punto 2 (estructura Go).
 
 - **Punto 2 (estructura Go, 2026-12-19):** creado `services/go.mod` (módulo `orders-api`, Go `1.27.3`), `go.sum`, `services/cmd/orders-api/main.go` (placeholder `lambda.Start`) y paquetes vacíos en `services/internal/{config,domain,validation,repository,logging,httpapi}`. Dependencias directas: `github.com/aws/aws-lambda-go v1.55.1` y `github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2`. Verificado con `gofmt`, `go mod tidy`, `go build ./...`, `go vet ./...` y `go test ./...` (todos OK; sin tests todavía). Pendiente continuar desde el punto 3 (validación/totales/TransactWriteItems).
+
+- **Punto 3 (lógica de creación, 2026-12-19):** implementado `POST /orders` (F1 dev: `customerId` en body, sin JWT ni idempotencia) con: `validation.ValidateCreateOrder` (customerId, items 1..20, SKU pattern/duplicados, quantity 1..100, unitPriceCents, paymentMethod), `domain.NewOrder` (UUID v4 con `crypto/rand`, timestamps UTC truncados a segundo, `lineTotalCents`/`totalCents` en int64, estado `PENDING`, moneda `USD`), `repository.Repository.CreateOrder` (`TransactWriteItems` con `Order` `ORDER#<id>/META` + cada `ITEM#<sku>` vía `attributevalue.MarshalMap`), `config.Load` (`TABLE_NAME`), handler HTTP API v2 (`httpapi.Handler`, cabecera `Content-Type: application/json`, errores `VALIDATION_ERROR`/`ROUTE_NOT_FOUND`/`INTERNAL_ERROR`) y wiring en `cmd/orders-api/main.go`. Tests unitarios agregados para domain, validation, repository y httpapi. Verificado con `gofmt`, `go mod tidy`, `go build ./...`, `go vet ./...`, `go test ./...` y `go test -race ./...` (todos OK). Pendiente continuar desde el punto 4 (`GET /orders/{id}`).
 
 - Fecha:
 - Recursos creados / ARNs:
