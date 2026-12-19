@@ -8,13 +8,17 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"orders-api/internal/domain"
 )
 
 type fakeDynamoClient struct {
-	got *dynamodb.TransactWriteItemsInput
-	err error
+	got         *dynamodb.TransactWriteItemsInput
+	err         error
+	queryGot    *dynamodb.QueryInput
+	queryOutput *dynamodb.QueryOutput
+	queryErr    error
 }
 
 func (f *fakeDynamoClient) TransactWriteItems(_ context.Context, params *dynamodb.TransactWriteItemsInput, _ ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error) {
@@ -23,6 +27,17 @@ func (f *fakeDynamoClient) TransactWriteItems(_ context.Context, params *dynamod
 		return nil, f.err
 	}
 	return &dynamodb.TransactWriteItemsOutput{}, nil
+}
+
+func (f *fakeDynamoClient) Query(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+	f.queryGot = params
+	if f.queryErr != nil {
+		return nil, f.queryErr
+	}
+	if f.queryOutput == nil {
+		return &dynamodb.QueryOutput{}, nil
+	}
+	return f.queryOutput, nil
 }
 
 func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
@@ -112,5 +127,124 @@ func TestRepositoryCreateOrderRejectsEmptyItems(t *testing.T) {
 	err := repo.CreateOrder(context.Background(), domain.Order{OrderID: "order-1"})
 	if err == nil {
 		t.Fatal("CreateOrder() error = nil, want error")
+	}
+}
+
+func orderQueryItems(t *testing.T, order domain.Order) []map[string]types.AttributeValue {
+	t.Helper()
+
+	meta := orderMetaItem{
+		PK:            "ORDER#" + order.OrderID,
+		SK:            "META",
+		EntityType:    "Order",
+		OrderID:       order.OrderID,
+		CustomerID:    order.CustomerID,
+		Status:        string(order.Status),
+		TotalCents:    order.TotalCents,
+		Currency:      order.Currency,
+		PaymentMethod: string(order.PaymentMethod),
+		CreatedAt:     order.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:     order.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	metaAV, err := attributevalue.MarshalMap(meta)
+	if err != nil {
+		t.Fatalf("marshal meta: %v", err)
+	}
+
+	items := []map[string]types.AttributeValue{metaAV}
+	for _, item := range order.Items {
+		record := orderItemRecord{
+			PK:             "ORDER#" + order.OrderID,
+			SK:             "ITEM#" + item.SKU,
+			EntityType:     "OrderItem",
+			SKU:            item.SKU,
+			Quantity:       item.Quantity,
+			UnitPriceCents: item.UnitPriceCents,
+			LineTotalCents: item.LineTotalCents,
+		}
+		av, err := attributevalue.MarshalMap(record)
+		if err != nil {
+			t.Fatalf("marshal item %s: %v", item.SKU, err)
+		}
+		items = append(items, av)
+	}
+	return items
+}
+
+func TestRepositoryGetOrderReconstructsOrder(t *testing.T) {
+	now := time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC)
+	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 2, UnitPriceCents: 1599},
+		{SKU: "SKU-002", Quantity: 1, UnitPriceCents: 500},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	fake := &fakeDynamoClient{
+		queryOutput: &dynamodb.QueryOutput{Items: orderQueryItems(t, order)},
+	}
+	repo := NewRepository(fake, "orders-dev")
+
+	got, err := repo.GetOrder(context.Background(), order.OrderID)
+	if err != nil {
+		t.Fatalf("GetOrder() error = %v", err)
+	}
+	if fake.queryGot == nil {
+		t.Fatal("Query was not called")
+	}
+	if fake.queryGot.TableName == nil || *fake.queryGot.TableName != "orders-dev" {
+		t.Errorf("Query.TableName = %v, want orders-dev", fake.queryGot.TableName)
+	}
+	if fake.queryGot.KeyConditionExpression == nil || *fake.queryGot.KeyConditionExpression != "PK = :pk" {
+		t.Errorf("Query.KeyConditionExpression = %v, want PK = :pk", fake.queryGot.KeyConditionExpression)
+	}
+	if fake.queryGot.ConsistentRead == nil || !*fake.queryGot.ConsistentRead {
+		t.Error("Query.ConsistentRead = false, want true")
+	}
+	pkValue, ok := fake.queryGot.ExpressionAttributeValues[":pk"].(*types.AttributeValueMemberS)
+	if !ok || pkValue.Value != "ORDER#"+order.OrderID {
+		t.Errorf("Query :pk = %#v, want ORDER#%s", fake.queryGot.ExpressionAttributeValues[":pk"], order.OrderID)
+	}
+
+	if got.OrderID != order.OrderID || got.CustomerID != order.CustomerID {
+		t.Errorf("order identity = %q/%q, want %q/%q", got.OrderID, got.CustomerID, order.OrderID, order.CustomerID)
+	}
+	if got.Status != domain.OrderStatusPending || got.Currency != "USD" || got.PaymentMethod != domain.PaymentMethodCardOK {
+		t.Errorf("order status/currency/payment = %q/%q/%q", got.Status, got.Currency, got.PaymentMethod)
+	}
+	if got.TotalCents != 3698 || len(got.Items) != 2 {
+		t.Fatalf("order total/items = %d/%d, want 3698/2", got.TotalCents, len(got.Items))
+	}
+	if got.Items[0].SKU != "SKU-001" || got.Items[0].Quantity != 2 || got.Items[0].UnitPriceCents != 1599 || got.Items[0].LineTotalCents != 3198 {
+		t.Errorf("first item = %+v", got.Items[0])
+	}
+	if got.Items[1].SKU != "SKU-002" || got.Items[1].LineTotalCents != 500 {
+		t.Errorf("second item = %+v", got.Items[1])
+	}
+	if !got.CreatedAt.Equal(now) || !got.UpdatedAt.Equal(now) {
+		t.Errorf("timestamps = %s/%s, want %s", got.CreatedAt, got.UpdatedAt, now)
+	}
+	if got.CreatedAt.Location() != time.UTC {
+		t.Errorf("CreatedAt location = %v, want UTC", got.CreatedAt.Location())
+	}
+}
+
+func TestRepositoryGetOrderNotFound(t *testing.T) {
+	fake := &fakeDynamoClient{queryOutput: &dynamodb.QueryOutput{}}
+	repo := NewRepository(fake, "orders-dev")
+
+	_, err := repo.GetOrder(context.Background(), "missing-id")
+	if !errors.Is(err, domain.ErrOrderNotFound) {
+		t.Fatalf("GetOrder() error = %v, want ErrOrderNotFound", err)
+	}
+}
+
+func TestRepositoryGetOrderPropagatesQueryError(t *testing.T) {
+	fake := &fakeDynamoClient{queryErr: errors.New("dynamo unavailable")}
+	repo := NewRepository(fake, "orders-dev")
+
+	if _, err := repo.GetOrder(context.Background(), "any-id"); err == nil {
+		t.Fatal("GetOrder() error = nil, want error")
 	}
 }

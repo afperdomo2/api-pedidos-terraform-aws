@@ -15,15 +15,23 @@ import (
 )
 
 type fakeStore struct {
-	calls   int
-	created domain.Order
-	err     error
+	calls    int
+	created  domain.Order
+	err      error
+	getCalls int
+	getOrder domain.Order
+	getErr   error
 }
 
 func (f *fakeStore) CreateOrder(_ context.Context, order domain.Order) error {
 	f.calls++
 	f.created = order
 	return f.err
+}
+
+func (f *fakeStore) GetOrder(_ context.Context, _ string) (domain.Order, error) {
+	f.getCalls++
+	return f.getOrder, f.getErr
 }
 
 func newTestHandler(store OrderStore) *Handler {
@@ -150,15 +158,130 @@ func TestHandleCreateOrderStoreError(t *testing.T) {
 	}
 }
 
+func getOrderRequest(orderID string, withPathParameter bool) events.APIGatewayV2HTTPRequest {
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/orders/" + orderID,
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			RequestID: "req-get-123",
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: http.MethodGet,
+				Path:   "/orders/" + orderID,
+			},
+		},
+	}
+	if withPathParameter {
+		req.PathParameters = map[string]string{"orderId": orderID}
+	}
+	return req
+}
+
+func TestHandleGetOrderSuccess(t *testing.T) {
+	now := time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC)
+	order, err := domain.NewOrder("dev-customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 2, UnitPriceCents: 1599},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	store := &fakeStore{getOrder: order}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), getOrderRequest(order.OrderID, true))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, want 200; body=%s", resp.StatusCode, resp.Body)
+	}
+	if store.getCalls != 1 {
+		t.Fatalf("store.getCalls = %d, want 1", store.getCalls)
+	}
+
+	var got domain.Order
+	if err := json.Unmarshal([]byte(resp.Body), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got.OrderID != order.OrderID || got.Status != domain.OrderStatusPending {
+		t.Errorf("response order = %+v", got)
+	}
+	if got.TotalCents != 3198 || len(got.Items) != 1 || got.Items[0].LineTotalCents != 3198 {
+		t.Errorf("response totals/items = %+v", got)
+	}
+}
+
+func TestHandleGetOrderFallsBackToRawPath(t *testing.T) {
+	now := time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC)
+	order, err := domain.NewOrder("dev-customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 1, UnitPriceCents: 100},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	store := &fakeStore{getOrder: order}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), getOrderRequest(order.OrderID, false))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || store.getCalls != 1 {
+		t.Fatalf("StatusCode/getCalls = %d/%d, want 200/1", resp.StatusCode, store.getCalls)
+	}
+}
+
+func TestHandleGetOrderNotFound(t *testing.T) {
+	store := &fakeStore{getErr: domain.ErrOrderNotFound}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), getOrderRequest("missing-order", true))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("StatusCode = %d, want 404; body=%s", resp.StatusCode, resp.Body)
+	}
+
+	var payload struct {
+		Error struct {
+			Code      string `json:"code"`
+			RequestID string `json:"requestId"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &payload); err != nil {
+		t.Fatalf("unmarshal error response: %v", err)
+	}
+	if payload.Error.Code != "ORDER_NOT_FOUND" {
+		t.Errorf("error.code = %q, want ORDER_NOT_FOUND", payload.Error.Code)
+	}
+	if payload.Error.RequestID != "req-get-123" {
+		t.Errorf("error.requestId = %q, want req-get-123", payload.Error.RequestID)
+	}
+}
+
+func TestHandleGetOrderStoreError(t *testing.T) {
+	store := &fakeStore{getErr: errors.New("dynamo unavailable")}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), getOrderRequest("order-1", true))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("StatusCode = %d, want 500; body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
 func TestHandleUnknownRoute(t *testing.T) {
 	h := newTestHandler(&fakeStore{})
 	req := events.APIGatewayV2HTTPRequest{
-		RawPath: "/orders/123",
+		RawPath: "/health",
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			RequestID: "req-404",
 			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
 				Method: http.MethodGet,
-				Path:   "/orders/123",
+				Path:   "/health",
 			},
 		},
 	}

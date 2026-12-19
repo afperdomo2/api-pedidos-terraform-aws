@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -19,6 +20,7 @@ import (
 // OrderStore es la parte del repositorio que usa el handler HTTP.
 type OrderStore interface {
 	CreateOrder(ctx context.Context, order domain.Order) error
+	GetOrder(ctx context.Context, orderID string) (domain.Order, error)
 }
 
 // Handler atiende los eventos de API Gateway HTTP API (payload v2.0).
@@ -32,8 +34,7 @@ func NewHandler(store OrderStore) *Handler {
 	return &Handler{store: store, now: time.Now}
 }
 
-// Handle enruta las requests del HTTP API. En el punto 3 solo POST /orders;
-// GET /orders/{orderId} se agrega en el punto 4.
+// Handle enruta las requests del HTTP API: POST /orders y GET /orders/{orderId}.
 func (h *Handler) Handle(ctx context.Context, req events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	method := req.RequestContext.HTTP.Method
 	path := req.RawPath
@@ -41,8 +42,50 @@ func (h *Handler) Handle(ctx context.Context, req events.APIGatewayV2HTTPRequest
 	if method == http.MethodPost && path == "/orders" {
 		return h.handleCreateOrder(ctx, req), nil
 	}
+	if method == http.MethodGet {
+		if orderID, ok := orderIDFromRequest(req); ok {
+			return h.handleGetOrder(ctx, req, orderID), nil
+		}
+	}
 
 	return errorResponse(http.StatusNotFound, "ROUTE_NOT_FOUND", "route not found", requestID(req), nil), nil
+}
+
+func (h *Handler) handleGetOrder(ctx context.Context, req events.APIGatewayV2HTTPRequest, orderID string) events.APIGatewayV2HTTPResponse {
+	reqID := requestID(req)
+
+	order, err := h.store.GetOrder(ctx, orderID)
+	if err != nil {
+		if errors.Is(err, domain.ErrOrderNotFound) {
+			return errorResponse(http.StatusNotFound, "ORDER_NOT_FOUND", "order not found", reqID, nil)
+		}
+		return errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error", reqID, nil)
+	}
+
+	responseBody, err := json.Marshal(order)
+	if err != nil {
+		return errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error", reqID, nil)
+	}
+
+	return jsonResponse(http.StatusOK, responseBody)
+}
+
+func orderIDFromRequest(req events.APIGatewayV2HTTPRequest) (string, bool) {
+	if orderID := strings.TrimSpace(req.PathParameters["orderId"]); orderID != "" {
+		return orderID, true
+	}
+
+	const prefix = "/orders/"
+	if !strings.HasPrefix(req.RawPath, prefix) {
+		return "", false
+	}
+
+	orderID := strings.TrimPrefix(req.RawPath, prefix)
+	if orderID == "" || strings.Contains(orderID, "/") {
+		return "", false
+	}
+
+	return orderID, true
 }
 
 func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {

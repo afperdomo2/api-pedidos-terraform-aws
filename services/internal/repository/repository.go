@@ -15,20 +15,31 @@ import (
 	"orders-api/internal/domain"
 )
 
-// TransactWriteItemsAPI es la parte del cliente DynamoDB que usa el repositorio.
-// Se define como interfaz para poder probar con un fake sin AWS.
+// TransactWriteItemsAPI es la parte del cliente DynamoDB que usa el repositorio
+// para crear pedidos. Se define como interfaz para poder probar con un fake.
 type TransactWriteItemsAPI interface {
 	TransactWriteItems(ctx context.Context, params *dynamodb.TransactWriteItemsInput, optFns ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
 }
 
+// QueryAPI es la parte del cliente DynamoDB que usa el repositorio para consultar.
+type QueryAPI interface {
+	Query(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
+}
+
+// DynamoDBAPI agrupa las operaciones de DynamoDB usadas por el repositorio.
+type DynamoDBAPI interface {
+	TransactWriteItemsAPI
+	QueryAPI
+}
+
 // Repository es el repositorio de pedidos sobre DynamoDB.
 type Repository struct {
-	client    TransactWriteItemsAPI
+	client    DynamoDBAPI
 	tableName string
 }
 
 // NewRepository crea un repositorio con un cliente DynamoDB inyectado.
-func NewRepository(client TransactWriteItemsAPI, tableName string) *Repository {
+func NewRepository(client DynamoDBAPI, tableName string) *Repository {
 	return &Repository{client: client, tableName: tableName}
 }
 
@@ -127,4 +138,79 @@ func (r *Repository) CreateOrder(ctx context.Context, order domain.Order) error 
 	}
 
 	return nil
+}
+
+// GetOrder consulta por PK ORDER#<orderId> y reconstruye el pedido con sus
+// items. Devuelve domain.ErrOrderNotFound si no existe el registro META.
+func (r *Repository) GetOrder(ctx context.Context, orderID string) (domain.Order, error) {
+	output, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		KeyConditionExpression: aws.String("PK = :pk"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: "ORDER#" + orderID},
+		},
+		// Lectura consistente para que un GET inmediatamente posterior a POST vea el pedido.
+		ConsistentRead: aws.Bool(true),
+	})
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("query order: %w", err)
+	}
+
+	var meta *orderMetaItem
+	items := make([]domain.OrderItem, 0)
+
+	for _, raw := range output.Items {
+		var header struct {
+			EntityType string `dynamodbav:"entityType"`
+		}
+		if err := attributevalue.UnmarshalMap(raw, &header); err != nil {
+			return domain.Order{}, fmt.Errorf("unmarshal order entity type: %w", err)
+		}
+
+		switch header.EntityType {
+		case "Order":
+			var record orderMetaItem
+			if err := attributevalue.UnmarshalMap(raw, &record); err != nil {
+				return domain.Order{}, fmt.Errorf("unmarshal order meta: %w", err)
+			}
+			meta = &record
+
+		case "OrderItem":
+			var record orderItemRecord
+			if err := attributevalue.UnmarshalMap(raw, &record); err != nil {
+				return domain.Order{}, fmt.Errorf("unmarshal order item: %w", err)
+			}
+			items = append(items, domain.OrderItem{
+				SKU:            record.SKU,
+				Quantity:       record.Quantity,
+				UnitPriceCents: record.UnitPriceCents,
+				LineTotalCents: record.LineTotalCents,
+			})
+		}
+	}
+
+	if meta == nil {
+		return domain.Order{}, domain.ErrOrderNotFound
+	}
+
+	createdAt, err := time.Parse(time.RFC3339, meta.CreatedAt)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("parse createdAt: %w", err)
+	}
+	updatedAt, err := time.Parse(time.RFC3339, meta.UpdatedAt)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("parse updatedAt: %w", err)
+	}
+
+	return domain.Order{
+		OrderID:       meta.OrderID,
+		CustomerID:    meta.CustomerID,
+		Status:        domain.OrderStatus(meta.Status),
+		Items:         items,
+		TotalCents:    meta.TotalCents,
+		Currency:      meta.Currency,
+		PaymentMethod: domain.PaymentMethod(meta.PaymentMethod),
+		CreatedAt:     createdAt.UTC(),
+		UpdatedAt:     updatedAt.UTC(),
+	}, nil
 }
