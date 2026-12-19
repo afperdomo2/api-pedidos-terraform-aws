@@ -1,19 +1,19 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-18 (Fase 0 en progreso: puntos 1–8 completados; bootstrap aplicado: bucket S3 + presupuesto AWS Budgets creados).
+> Última actualización: 2026-12-19 (Fase 0 completada; próxima Fase 1 pendiente de confirmación).
 
 ## Resumen
 
-- **Fase en ejecución:** Fase 0 — Base, estado remoto y presupuesto (`in_progress`, puntos 1–8 de 11 completados).
-- **Fases completadas:** ninguna (0/12).
-- **Próxima acción:** punto 9 — validar con `terraform plan` que `environments/dev` y `environments/prod` no crean recursos de aplicación; luego lockfiles de entornos y commit/tag `phase-00`.
-- **Infraestructura desplegada:** bucket S3 de state `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` y presupuesto AWS Budgets `orders-monthly-budget` (creados el 2026-12-18); pendiente confirmar el correo de suscripción de AWS Budgets.
+- **Fase en ejecución:** ninguna (Fase 0 cerrada con tag `phase-00`).
+- **Fases completadas:** 1/12 (Fase 0 — Base, estado remoto y presupuesto).
+- **Próxima acción:** ejecutar la Fase 1 — API mínima de pedidos (`docs/tasks/phase-01-orders-api.md`) cuando el usuario lo confirme.
+- **Infraestructura desplegada:** bucket S3 de state `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` y presupuesto AWS Budgets `orders-monthly-budget` (creados el 2026-12-18); email de confirmación de Budgets confirmado por el usuario.
 - **Limpieza pendiente:** no (recursos de Fase 0 activos y protegidos; el bucket tiene `prevent_destroy`).
-- **Repositorio Git:** inicializado en rama `main` con `.gitignore`; sin commit todavía (se crea al cerrar la fase).
+- **Repositorio Git:** rama `main` con commits locales y tag anotado `phase-00` creado el 2026-12-19.
 - **Región:** `us-east-2` (detectada en `~/.aws/config` y usada en la consulta de identidad; confirmar en AWS Settings si aún no se hizo).
 - **Plan/créditos AWS:** `FREE` / `ACTIVE`; créditos restantes ~USD 177.82; vencimiento 2027-05-27 (consultado 2026-12-18).
-- **Presupuesto:** creado en `infra/terraform/bootstrap/state/budget.tf`: `orders-monthly-budget` (COST, USD 10/mes, `cost_types` sin créditos ni reembolsos, notificaciones `ACTUAL` 50/100 y `FORECASTED` 100 a `budget_alert_email`). Verificado en AWS CLI/API; pendiente confirmar el correo de suscripción.
+- **Presupuesto:** creado en `infra/terraform/bootstrap/state/budget.tf`: `orders-monthly-budget` (COST, USD 10/mes, `cost_types` sin créditos ni reembolsos, notificaciones `ACTUAL` 50/100 y `FORECASTED` 100 a `budget_alert_email`). Verificado en AWS CLI/API y email de confirmación confirmado por el usuario.
 - **Makefile:** seccionado con ayuda agrupada (`##@`): global (`tf-fmt`, `tf-fmt-check`, `tf-validate`), bootstrap (`tf-bootstrap-tfvars/init/plan/apply/output/destroy`), dev (`tf-dev-*`) y prod (`tf-prod-*`); destroy exige `CONFIRM=<entorno>`.
 - **Terraform en este repo:** `infra/terraform/` (`bootstrap/state/` como root module one-time con state local y bucket S3 definido; `environments/dev/` y `environments/prod/` creados como esqueletos con backend S3; `modules/` se agrega en fases posteriores); provider con `allowed_account_ids` y `default_tags`.
 - **Regla de ejecución:** el agente no ejecuta comandos de Terraform; entrega comandos bash al usuario y solo ejecuta si el usuario lo autoriza explícitamente (ver `AGENTS.md`).
@@ -22,7 +22,7 @@
 
 | Fase | Nombre | Estado | Evidencia |
 |---|---|---|---|
-| 0 | Base, estado remoto y presupuesto | `in_progress` | Puntos 1–8 completados 2026-12-18: identidad/plan, Git + `.gitignore`, Makefile seccionado, root module `bootstrap/state` (`s3.tf` con bucket versionado/SSE/BPA/TLS/lifecycle/prevent_destroy; `budget.tf` con AWS Budgets USD 10, alertas 50/100/100 previsto, sin créditos/reembolsos), entornos `dev`/`prod` con backend S3 y planes vacíos pendientes, bootstrap aplicado (`1 added, 0 changed, 0 destroyed`, outputs OK, presupuesto verificado en AWS). Pendientes: 9 plan de entornos, 10 lockfiles de entornos, 11 commit/tag, y confirmar email de Budgets |
+| 0 | Base, estado remoto y presupuesto | `done` | **Fase 0 completada 2026-12-19** (tag `phase-00`): bootstrap aplicado (bucket `s3.tf` + presupuesto `budget.tf`), entornos `dev`/`prod` con backend S3, planes sin recursos (solo outputs), lockfiles versionados, email de Budgets confirmado, checklist 11/11 |
 | 1 | API mínima de pedidos | `todo` | — |
 | 2 | Idempotencia y validación | `todo` | — |
 | 3 | Eventos: Streams + outbox + EventBridge | `todo` | — |
@@ -50,5 +50,5 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 
 ## Próximos hitos
 
-1. **Fase 0:** repo, `.gitignore`, Makefile seccionado, bootstrap `bootstrap/state` (bucket S3 definido; falta Budgets y apply), entornos `dev`/`prod` creados (falta verificar plan) y verificación del usuario.
-2. **Fase 1:** tabla DynamoDB, Lambda `orders-api`, HTTP API y verificación con `curl`.
+1. **Fase 0:** completada y etiquetada como `phase-00`.
+2. **Fase 1:** tabla DynamoDB, Lambda `orders-api`, HTTP API y verificación con `curl` (pendiente de confirmación).

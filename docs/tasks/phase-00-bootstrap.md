@@ -1,7 +1,7 @@
 ---
 phase: 0
 name: bootstrap
-status: in_progress
+status: done
 depends_on: []
 ---
 
@@ -29,9 +29,9 @@ Dejar el repositorio listo para trabajar con Terraform: Git, `.gitignore`, Makef
 - [x] Crear `aws_budgets_budget` mensual en `bootstrap/state/budget.tf` (límite USD 10) con notificaciones por email `ACTUAL` 50%, `ACTUAL` 100% y `FORECASTED` 100%; `cost_types` con `include_credit = false` e `include_refund = false` para medir consumo bruto antes de créditos. Email y límite por variables en `terraform.tfvars` local (no commitear).
 - [x] Validar y aplicar el bootstrap **con state local** en `infra/terraform/bootstrap/state/terraform.tfstate` (ignorado por Git). El state del bootstrap no se migra a S3; los entornos usan el bucket creado por este stack. Aplicado 2026-12-18: bucket ya existente + `aws_budgets_budget.monthly` creado (`1 added, 0 changed, 0 destroyed`).
 - [x] Crear `infra/terraform/environments/dev/` y `infra/terraform/environments/prod/` con `backend.tf` apuntando al bucket de state (`bucket = "orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2"`, `key = "dev/terraform.tfstate"` / `"prod/terraform.tfstate"`, `region = "us-east-2"`, `encrypt = true`, `use_lockfile = true`), provider con `allowed_account_ids` y `default_tags` (`App`, `Environment`, `ManagedBy`, `Project`), `locals.tf`, variables base, `main.tf`/`outputs.tf` sin recursos de aplicación, `terraform.tfvars.example`, `README.md` y `terraform.tfvars` local ignorado.
-- [ ] Verificar que `terraform plan` en `environments/dev` y `environments/prod` no crea recursos de aplicación (solo valida backend, provider y variables).
-- [ ] Crear/versionar los `.terraform.lock.hcl` en bootstrap y en `environments/dev` y `environments/prod` (no commitear state ni tfvars reales).
-- [ ] Primer commit y tag `phase-00`; actualizar `docs/STATE.md` y evidencia de esta task.
+- [x] Verificar que `terraform plan` en `environments/dev` y `environments/prod` no crea recursos de aplicación (solo valida backend, provider y variables).
+- [x] Crear/versionar los `.terraform.lock.hcl` en bootstrap y en `environments/dev` y `environments/prod` (no commitear state ni tfvars reales).
+- [x] Commit final y tag `phase-00`; actualizar `docs/STATE.md` y evidencia de esta task.
 
 ## Archivos esperados (+ / ~)
 
@@ -115,17 +115,22 @@ Resultado esperado: `fmt` y `validate` sin errores; versioning `Enabled`; cifrad
 
 ## Definition of Done
 
-- [ ] No hay secretos, `tfstate` ni `terraform.tfvars` reales en Git.
-- [ ] El bootstrap usa state local (`bootstrap/state/terraform.tfstate`, ignorado) y crea el bucket S3 de state remoto + presupuesto.
-- [ ] `environments/dev` y `environments/prod` usan backend S3 con `key = "dev/terraform.tfstate"` / `"prod/terraform.tfstate"`, `encrypt = true` y `use_lockfile = true`.
-- [ ] Presupuesto creado y alertas configuradas; email de confirmación recibido.
-- [ ] `terraform plan` en `environments/dev` es limpio (sin recursos nuevos).
-- [ ] `.terraform.lock.hcl` versionados y `docs/STATE.md` actualizado; tag `phase-00` creado.
-- [ ] Se explicó al usuario cada recurso, argumento y dependencia; diagrama IAM si aplica (F0 no crea roles de ejecución).
+- [x] No hay secretos, `tfstate` ni `terraform.tfvars` reales en Git.
+- [x] El bootstrap usa state local (`bootstrap/state/terraform.tfstate`, ignorado) y crea el bucket S3 de state remoto + presupuesto.
+- [x] `environments/dev` y `environments/prod` usan backend S3 con `key = "dev/terraform.tfstate"` / `"prod/terraform.tfstate"`, `encrypt = true` y `use_lockfile = true`.
+- [x] Presupuesto creado y alertas configuradas; email de confirmación confirmado por el usuario.
+- [x] `terraform plan` en `environments/dev` y `environments/prod` es limpio (sin recursos de aplicación).
+- [x] `.terraform.lock.hcl` versionados y `docs/STATE.md` actualizado; tag `phase-00` creado.
+- [x] Se explicó al usuario cada recurso, argumento y dependencia; diagrama IAM si aplica (F0 no crea roles de ejecución).
 
 ## Resultado y evidencia
 
-> En progreso: puntos 1–8 completados (2026-12-18), Makefile seccionado; bootstrap aplicado (bucket + presupuesto). Pendientes: 9 (plan de entornos sin recursos), 10 (lockfiles de entornos) y 11 (commit/tag).
+> **Fase 0 completada (11/11 puntos) — 2026-12-19.**
+
+- **Punto 11 (cierre Fase 0):** commit final de documentación y tag `phase-00` creados el 2026-12-19; `docs/STATE.md` actualizado.
+
+- **Punto 9 (planes de entornos):** `make tf-dev-init` y `make tf-prod-init` inicializaron backend S3; `make tf-dev-plan` y `make tf-prod-plan` mostraron únicamente cambios de outputs (`common_tags`, `environment`, `name_prefix`) y **0 recursos** para crear/cambiar/destruir; no se aplicó. Planes temporales `dev.tfplan`/`prod.tfplan` eliminados. Email de suscripción de AWS Budgets confirmado por el usuario.
+- **Punto 10 (lockfiles):** `git ls-files '*terraform.lock.hcl'` confirma versionados los tres lockfiles (`bootstrap/state`, `environments/dev`, `environments/prod`), con `hashicorp/aws 6.75.0`; state y `terraform.tfvars` reales siguen ignorados.
 
 - **Punto 1 (identidad/plan/región):** `aws sts get-caller-identity` OK (cuenta de la sesión `us-east-2`); `freetier get-account-plan-state`: `FREE` / `ACTIVE`, créditos ~USD 177.82, vencimiento 2027-05-27.
 - **Punto 2 (Git):** `git init -b main`; `.gitignore` creado (Terraform state/plan/locks, tfvars/secretos, `build/`, zips, `.env*`, editores/SO).
@@ -135,11 +140,11 @@ Resultado esperado: `fmt` y `validate` sin errores; versioning `Enabled`; cifrad
 - **Punto 6 (presupuesto AWS Budgets):** implementado en `bootstrap/state/budget.tf`: `aws_budgets_budget.monthly` (`orders-monthly-budget`, tipo `COST`, `limit_amount = tostring(var.budget_limit_usd)`, `limit_unit = USD`, `time_unit = MONTHLY`, `cost_types { include_credit = false; include_refund = false }`) con tres bloques `notification` (`ACTUAL` 50%, `ACTUAL` 100%, `FORECASTED` 100%, operador `GREATER_THAN`, `threshold_type = PERCENTAGE`, `subscriber_email_addresses = [var.budget_alert_email]`). Variables nuevas: `budget_limit_usd` (default `10`, validación > 0) y `budget_alert_email` (obligatoria, validación de email). `terraform.tfvars` local actualizado con `budget_limit_usd = 10` y `budget_alert_email = "<BUDGET_ALERT_EMAIL>"` (tomado de la configuración Git; editable; ignorado por Git); `.example` con placeholder `alerts@example.com`. Output nuevo: `budget_name`. Aplicado con `make tf-bootstrap-apply`: `Apply complete! Resources: 1 added, 0 changed, 0 destroyed.`; notificaciones verificadas en AWS (`ACTUAL` 50/100 y `FORECASTED` 100 en estado `OK`). Pendiente confirmar el correo de suscripción que envía AWS Budgets.
 - **Punto 8 (entornos dev y prod):** creados `infra/terraform/environments/dev/` y `infra/terraform/environments/prod/` con `backend.tf` al bucket de state (`key = "dev/terraform.tfstate"` y `"prod/terraform.tfstate"`, `encrypt = true`, `use_lockfile = true`), `versions.tf`, `providers.tf` (`allowed_account_ids` + `default_tags`), `variables.tf`, `locals.tf`, `main.tf`/`outputs.tf` sin recursos de aplicación, `.tfvars` reales ignorados y `README.md`.
 - **Punto 7 (apply bootstrap):** ejecutados `make tf-fmt-check` (OK), `make tf-validate` (OK en bootstrap, dev y prod), `make tf-bootstrap-plan` (`1 to add, 0 to change, 0 to destroy`), `make tf-bootstrap-apply` (`Apply complete! Resources: 1 added, 0 changed, 0 destroyed.`) y `make tf-bootstrap-output` (`budget_name = "orders-monthly-budget"`, `state_bucket_name = "orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2"`). `aws budgets describe-budgets` confirma `orders-monthly-budget` (COST, USD 10, MONTHLY, ActualSpend USD 2.176); `describe-notifications-for-budget` confirma las 3 notificaciones en estado `OK`. State local actualizado (bucket + presupuesto).
-- **Verificación pendiente:** `make tf-dev-init`/`make tf-dev-plan` y `make tf-prod-init`/`make tf-prod-plan` (punto 9) y lockfiles de entornos (punto 10); commit/tag (punto 11).
+- **Verificación pendiente:** ninguna; Fase 0 cerrada con tag `phase-00`.
 - Fecha: 2026-12-18.
 - Versiones fijadas (Terraform/providers): Terraform `>= 1.11.0, < 2.0.0` (entorno 1.17.3); `hashicorp/aws ~> 6.75.0` → 6.75.0 (lockfile).
 - Recursos AWS creados: bucket S3 `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` (con todas sus configuraciones) y presupuesto AWS Budgets `orders-monthly-budget` (creados 2026-12-18). Pendiente confirmar el correo de suscripción de AWS Budgets.
 - Salida resumida de verificación: `tf-fmt-check` y `tf-validate` OK; `tf-bootstrap-plan` solo 1 recurso nuevo; `tf-bootstrap-apply` OK (1 added, 0 changed, 0 destroyed); outputs y notificaciones del presupuesto verificados con AWS CLI; `git status` en rama `main` sin commits aún.
 - Incidencias / ajustes: `use_lockfile` de S3 está GA desde Terraform 1.11 (se fijó `>= 1.11.0`); layout final `infra/terraform/bootstrap/state/` + `infra/terraform/environments/{dev,prod}/`; presupuesto con `cost_types` que excluye créditos y reembolsos.
 - Aprendizajes clave: `bootstrap/state` es un root module con state local (resuelve el huevo y la gallina); los entornos usan state remoto S3 con `use_lockfile`; el bucket de state se protege con `prevent_destroy`; el presupuesto excluye créditos para medir consumo bruto en el plan FREE.
-- Pendientes / deuda: punto 9 (plan de entornos), punto 10 (lockfiles de entornos), punto 11 (commit/tag) y confirmar el correo de suscripción de AWS Budgets.
+- Pendientes / deuda: ninguno para la Fase 0; siguiente Fase 1 (API mínima de pedidos).
