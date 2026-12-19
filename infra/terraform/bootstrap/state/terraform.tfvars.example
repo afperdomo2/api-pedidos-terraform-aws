@@ -10,3 +10,9 @@ allowed_account_ids = ["<AWS_ACCOUNT_ID>"]
 
 # Reemplaza por un nombre único global para el bucket del state de Terraform.
 state_bucket_name = "orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2"
+
+# Límite mensual del presupuesto de AWS en USD.
+budget_limit_usd = 10
+
+# Email que recibe las alertas de AWS Budgets (reemplázalo por tu email real).
+budget_alert_email = "alerts@example.com"

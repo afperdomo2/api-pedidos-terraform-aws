@@ -1,3 +1,4 @@
+# Tags comunes aplicados por defecto a todos los recursos vía default_tags.
 locals {
   common_tags = {
     App         = var.project_name

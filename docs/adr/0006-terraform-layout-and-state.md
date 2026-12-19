@@ -17,14 +17,14 @@ Se busca además evitar ejecuciones accidentales de Terraform contra la cuenta e
 ## Decisión
 
 1. Todo el código Terraform vive en `infra/terraform/`, con `modules/`, `bootstrap/state/` y `environments/<env>/`.
-2. `infra/terraform/bootstrap/state/` es el root module one-time para el bootstrap (bucket S3 de state remoto; también el presupuesto mensual de la Fase 0). Contiene `versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`, `main.tf`, `outputs.tf`, `README.md` y `terraform.tfvars.example`.
+2. `infra/terraform/bootstrap/state/` es el root module one-time para el bootstrap (bucket S3 de state remoto; también el presupuesto mensual de la Fase 0). Contiene `versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`, `s3.tf`, `budget.tf`, `outputs.tf`, `README.md` y `terraform.tfvars.example`.
 3. El bootstrap **no declara `backend`**: usa el backend local por defecto y su state queda en `infra/terraform/bootstrap/state/terraform.tfstate`, ignorado por el `.gitignore` de la raíz. No se migra a S3.
 4. Los entornos de aplicación viven en `infra/terraform/environments/<env>/` (primero `dev`), con `backend.tf` hacia el bucket creado por el bootstrap:
    - `bucket = "<state_bucket_name>"`
    - `key = "dev/terraform.tfstate"` (y `staging/...`, `prod/...` en el futuro)
    - `region = "us-east-2"`, `encrypt = true`, `use_lockfile = true`
 5. Cada root stack configura `allowed_account_ids` en el provider AWS mediante la variable obligatoria `allowed_account_ids` (`list(string)`, 12 dígitos) y un `terraform.tfvars` local ignorado por Git; se versiona `terraform.tfvars.example`.
-6. Los locales van en `locals.tf`; `main.tf` se reserva para recursos.
+6. Los locales van en `locals.tf`; los recursos se separan por dominio (`s3.tf` para bucket y bucket policy; `budget.tf` para AWS Budgets). La bucket policy de S3 se mantiene junto al bucket porque es una resource-based policy de S3, no un rol IAM.
 7. El agente no ejecuta comandos de Terraform; el usuario los ejecuta y comparte la salida (ver `AGENTS.md`).
 
 ## Alternativas consideradas

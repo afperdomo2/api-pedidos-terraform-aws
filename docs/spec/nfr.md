@@ -6,7 +6,7 @@
 - Prohibido en el núcleo: NAT Gateway, WAF, Aurora/RDS, OpenSearch, DynamoDB Global Tables, KMS obligatorio, provisioned concurrency.
 - DynamoDB on-demand.
 - Todos los log groups con `retention_in_days = 7` (creados por Terraform, no auto-creados sin retención).
-- Presupuesto AWS Budgets desde F0 (límite USD 10/mes; alertas 50% real, 100% real, 100% pronosticado).
+- Presupuesto AWS Budgets desde F0 (límite USD 10/mes; alertas 50% real, 100% real, 100% pronosticado; excluye créditos y reembolsos para medir consumo bruto antes de créditos).
 - Límites de protección: throttling en API Gateway (F9; base en F1), reserved concurrency por Lambda en F9.
 - Fases opcionales con costo fijo (KMS ~USD 1/CMK/mes; Route 53 ~USD 0.50/zona/mes + dominio) requieren decisión explícita.
 - Costos detallados: `docs/plan/costs-and-risks.md`.

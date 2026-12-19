@@ -228,7 +228,8 @@ api-pedidos-terraform-aws/
 │       │       ├── providers.tf      # region, allowed_account_ids, default_tags
 │       │       ├── variables.tf
 │       │       ├── locals.tf
-│       │       ├── main.tf
+│       │       ├── s3.tf             # bucket de state, configuraciones y bucket policy
+│       │       ├── budget.tf         # AWS Budgets mensual (sin creditos/reembolsos)
 │       │       ├── outputs.tf
 │       │       ├── README.md
 │       │       └── terraform.tfvars.example

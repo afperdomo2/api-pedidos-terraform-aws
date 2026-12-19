@@ -40,7 +40,8 @@
   - `ACTUAL` al 50% y 100%.
   - `FORECASTED` al 100%.
 - Email de alertas configurado por variable (`budget_alert_email`), no hardcodeado en el repo.
-- Revisar Billing / Budgets después de cada fase. En plan FREE los cargos son consumo de créditos; el presupuesto sirve como termómetro de uso anómalo.
+- En el plan FREE los créditos cubren el consumo: el presupuesto excluye créditos y reembolsos (`include_credit = false`, `include_refund = false`) para medir consumo bruto antes de créditos y que las alertas sí puedan dispararse.
+- Revisar Billing / Budgets después de cada fase; el presupuesto sirve como termómetro de uso anómalo.
 - Verificar los correos de confirmación de Budgets y de SNS (F7).
 
 ## 4. Destrucción y limpieza

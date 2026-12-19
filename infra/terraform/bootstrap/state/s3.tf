@@ -15,6 +15,7 @@ resource "aws_s3_bucket" "tfstate" {
   }
 }
 
+# Deshabilita las ACLs y fuerza que el bucket pertenezca solo a la cuenta.
 resource "aws_s3_bucket_ownership_controls" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -23,6 +24,7 @@ resource "aws_s3_bucket_ownership_controls" "tfstate" {
   }
 }
 
+# Bloquea cualquier acceso público al bucket y a sus objetos.
 resource "aws_s3_bucket_public_access_block" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -32,6 +34,7 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
   restrict_public_buckets = true
 }
 
+# Habilita el versionado para conservar versiones anteriores del state.
 resource "aws_s3_bucket_versioning" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -40,6 +43,7 @@ resource "aws_s3_bucket_versioning" "tfstate" {
   }
 }
 
+# Cifra los objetos del bucket en reposo con SSE-S3 (AES256).
 resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -50,6 +54,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
   }
 }
 
+# Limpia multipart incompletos a los 7 días y versiones antiguas a los 90 días.
 resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
 
@@ -75,6 +80,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
   }
 }
 
+# Define la política que deniega cualquier request S3 sin TLS.
 data "aws_iam_policy_document" "tfstate" {
   statement {
     sid    = "DenyInsecureTransport"
@@ -100,6 +106,7 @@ data "aws_iam_policy_document" "tfstate" {
   }
 }
 
+# Aplica al bucket la política TLS-only definida arriba.
 resource "aws_s3_bucket_policy" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
   policy = data.aws_iam_policy_document.tfstate.json

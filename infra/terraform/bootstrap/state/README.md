@@ -6,10 +6,10 @@ No es un entorno de aplicación. Se llama `state` porque su responsabilidad prin
 
 ## Estado actual de la Fase 0
 
-- **Punto 5 implementado:** el bucket S3 de state y sus configuraciones ya están definidos en `main.tf` y los outputs en `outputs.tf`. Pendiente que el usuario ejecute `terraform init/plan/apply`.
-- **Punto 6 pendiente:** presupuesto mensual de AWS Budgets con notificaciones por email (se agregará en este mismo root module).
+- **Punto 5 implementado:** bucket S3 de state y sus configuraciones definidos en `s3.tf` y outputs en `outputs.tf`. Pendiente que el usuario ejecute `terraform init/plan/apply` si aún no lo hizo.
+- **Punto 6 implementado:** presupuesto mensual de AWS Budgets definido en `budget.tf`, con límite y email por variables, tres notificaciones (`ACTUAL` 50%, `ACTUAL` 100%, `FORECASTED` 100%) y `cost_types` con `include_credit = false` / `include_refund = false` para medir consumo bruto antes de créditos. Pendiente `apply` y confirmar el email de AWS.
 
-## Recursos que crea `main.tf`
+## Recursos que crean `s3.tf` y `budget.tf`
 
 | Recurso | Configuración |
 |---|---|
@@ -20,8 +20,11 @@ No es un entorno de aplicación. Se llama `state` porque su responsabilidad prin
 | `aws_s3_bucket_server_side_encryption_configuration` | SSE-S3 (`AES256`) |
 | `aws_s3_bucket_lifecycle_configuration` | Aborta multipart incompletos a 7 días y expira versiones no actuales a 90 días |
 | `aws_s3_bucket_policy` + `aws_iam_policy_document` | Deniega `s3:*` sin TLS (`aws:SecureTransport = false`) |
+| `aws_budgets_budget.monthly` | Presupuesto mensual de costos (`orders-monthly-budget`) con límite `budget_limit_usd` USD, `cost_types` sin créditos ni reembolsos y notificaciones `ACTUAL` 50%, `ACTUAL` 100%, `FORECASTED` 100% al email configurado |
 
 `prevent_destroy = true` evita borrar el bucket por accidente. Para destruirlo (por ejemplo al finalizar todo el aprendizaje) hay que quitar esa protección de forma consciente y vaciar el bucket; ver `docs/runbooks/destroy.md`.
+
+> El presupuesto y sus notificaciones requieren confirmar el correo que envía AWS Budgets después del `apply`; los avisos se envían a `budget_alert_email`. Se excluyen créditos y reembolsos (`cost_types`) para que, en el plan FREE, las alertas midan el consumo bruto que está consumiendo créditos y no un costo neto de USD 0.
 
 ## Por qué usa state local
 
@@ -44,8 +47,9 @@ infra/terraform/bootstrap/state/
 | `providers.tf` | Provider AWS: región, `allowed_account_ids` y `default_tags` |
 | `variables.tf` | Variables de entrada con validaciones |
 | `locals.tf` | Tags comunes |
-| `main.tf` | Bucket S3 de state y sus configuraciones |
-| `outputs.tf` | `state_bucket_name` y `state_bucket_arn` |
+| `s3.tf` | Bucket S3 de state, ownership, public access block, versioning, cifrado SSE-S3, lifecycle, bucket policy TLS-only |
+| `budget.tf` | Presupuesto AWS Budgets y notificaciones; excluye créditos/reembolsos para medir consumo bruto |
+| `outputs.tf` | `state_bucket_name`, `state_bucket_arn` y `budget_name` |
 | `terraform.tfvars.example` | Ejemplo versionado de variables |
 | `.terraform.lock.hcl` | Versión exacta y checksums del provider (versionado) |
 
@@ -57,6 +61,8 @@ infra/terraform/bootstrap/state/
 | `project_name` | `string` | `orders` | Nombre corto del proyecto para etiquetas y nombres |
 | `allowed_account_ids` | `list(string)` | — (obligatoria) | IDs de cuenta AWS permitidos (12 dígitos); evita aplicar con credenciales de otra cuenta |
 | `state_bucket_name` | `string` | — (obligatoria) | Nombre global único del bucket S3 de state (3–63 caracteres, minúsculas, dígitos, puntos o guiones) |
+| `budget_limit_usd` | `number` | `10` | Límite mensual del presupuesto de AWS en USD (debe ser > 0) |
+| `budget_alert_email` | `string` | — (obligatoria) | Email que recibe las alertas de AWS Budgets (validado con formato de email); en `terraform.tfvars` local |
 
 `terraform.tfvars` está ignorado por Git. Se versiona solo `terraform.tfvars.example`:
 
@@ -96,6 +102,7 @@ Outputs esperados tras el apply:
 
 - `state_bucket_name`: nombre del bucket creado.
 - `state_bucket_arn`: ARN del bucket.
+- `budget_name`: nombre del presupuesto mensual (`orders-monthly-budget`).
 
 ## Después del bootstrap
 
