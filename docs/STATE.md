@@ -1,13 +1,13 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-19 (Fase 0 completada; próxima Fase 1 pendiente de confirmación).
+> Última actualización: 2026-12-19 (Fase 1 en ejecución: puntos 1–2/12 completados — contrato y estructura Go creados).
 
 ## Resumen
 
-- **Fase en ejecución:** ninguna (Fase 0 cerrada con tag `phase-00`).
+- **Fase en ejecución:** Fase 1 — API mínima de pedidos (`in_progress`, puntos 1–2 de 12 completados).
 - **Fases completadas:** 1/12 (Fase 0 — Base, estado remoto y presupuesto).
-- **Próxima acción:** ejecutar la Fase 1 — API mínima de pedidos (`docs/tasks/phase-01-orders-api.md`) cuando el usuario lo confirme.
+- **Próxima acción:** continuar Fase 1 desde el punto 3: validación, cálculo de totales en centavos, IDs UUID, timestamps UTC y `TransactWriteItems` (`Order META` + `ITEM#<sku>`).
 - **Infraestructura desplegada:** bucket S3 de state `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` y presupuesto AWS Budgets `orders-monthly-budget` (creados el 2026-12-18); email de confirmación de Budgets confirmado por el usuario.
 - **Limpieza pendiente:** no (recursos de Fase 0 activos y protegidos; el bucket tiene `prevent_destroy`).
 - **Repositorio Git:** rama `main` con commits locales y tag anotado `phase-00` creado el 2026-12-19.
@@ -23,7 +23,7 @@
 | Fase | Nombre | Estado | Evidencia |
 |---|---|---|---|
 | 0 | Base, estado remoto y presupuesto | `done` | **Fase 0 completada 2026-12-19** (tag `phase-00`): bootstrap aplicado (bucket `s3.tf` + presupuesto `budget.tf`), entornos `dev`/`prod` con backend S3, planes sin recursos (solo outputs), lockfiles versionados, email de Budgets confirmado, checklist 11/11 |
-| 1 | API mínima de pedidos | `todo` | — |
+| 1 | API mínima de pedidos | `in_progress` | Puntos 1–2/12 completados 2026-12-19: contrato F1 vs F6+ aclarado (`openapi.yaml`, `examples.md`); módulo Go `services` con `aws-lambda-go v1.55.1`, `aws-sdk-go-v2/service/dynamodb v1.76.2`, `cmd/orders-api` y estructura `internal/*` (build/vet/test OK, sin lógica todavía) |
 | 2 | Idempotencia y validación | `todo` | — |
 | 3 | Eventos: Streams + outbox + EventBridge | `todo` | — |
 | 4 | Notificaciones con SQS + DLQ | `todo` | — |
@@ -51,4 +51,4 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 ## Próximos hitos
 
 1. **Fase 0:** completada y etiquetada como `phase-00`.
-2. **Fase 1:** tabla DynamoDB, Lambda `orders-api`, HTTP API y verificación con `curl` (pendiente de confirmación).
+2. **Fase 1:** en progreso — puntos 1–2 completados; siguiente punto 3 (validación/totales/TransactWriteItems).

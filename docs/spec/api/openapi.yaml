@@ -3,15 +3,18 @@ info:
   title: Orders API
   version: 1.0.0
   description: |
-    Contrato HTTP objetivo (estado final F6+). Incluye autenticación JWT con Cognito
-    e Idempotency-Key obligatorio.
+    Contrato HTTP OBJETIVO (estado final F6+). Incluye autenticación JWT con Cognito
+    e Idempotency-Key obligatorio. No es el contrato efectivo durante las fases
+    tempranas de desarrollo; ver `x-dev-transition` y docs/spec/api/examples.md.
 
-    Notas de transición (solo dev):
-    - F1: API pública sin JWT; `customerId` viaja en el body; `Idempotency-Key` no es obligatorio.
-    - F2: `Idempotency-Key` pasa a ser obligatorio.
-    - F6: se activa JWT, `customerId` sale del claim `sub`, se elimina `customerId` del body
-      y se verifica ownership en GET /orders/{orderId}.
-    Ver docs/spec/requirements.md y las tasks de cada fase.
+    Contrato efectivo por fase (solo dev):
+    - F1: API pública (sin JWT); POST /orders requiere `customerId` en el body y NO exige
+      `Idempotency-Key`; GET /orders/{orderId} no verifica ownership.
+    - F2–F5: sigue pública y con `customerId` en el body; `Idempotency-Key` pasa a ser
+      obligatorio (replay/409 disponibles).
+    - F6+: contrato objetivo de este documento: JWT obligatorio, `customerId` sale del
+      claim `sub`, se elimina del body y GET verifica ownership.
+    Ver docs/spec/requirements.md, docs/spec/api/examples.md y las tasks de cada fase.
 servers:
   - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
     description: Endpoint regional del HTTP API (valores reales en outputs de Terraform)
@@ -27,6 +30,37 @@ tags:
     description: Creación y consulta de pedidos
 security:
   - cognitoJwt: []
+x-dev-transition:
+  target-contract: F6+
+  note: Solo aplica al entorno dev; estos desvios no deben usarse en produccion.
+  phases:
+    F1:
+      effective-contract: dev-transitional
+      auth: none
+      create-order:
+        body-extra-required: [customerId]
+        idempotency-key: not-required
+      get-order:
+        auth: none
+        ownership-check: false
+    F2-F5:
+      effective-contract: dev-transitional
+      auth: none
+      create-order:
+        body-extra-required: [customerId]
+        idempotency-key: required
+      get-order:
+        auth: none
+        ownership-check: false
+    F6+:
+      effective-contract: this-document
+      auth: cognitoJwt
+      create-order:
+        body-extra-required: []
+        idempotency-key: required
+      get-order:
+        auth: cognitoJwt
+        ownership-check: true
 paths:
   /orders:
     post:
@@ -34,6 +68,11 @@ paths:
       operationId: createOrder
       summary: Crear un pedido
       description: |
+        Contrato efectivo F1 (solo dev): API publica sin JWT; el body requiere `customerId`
+        ademas de los campos del esquema; NO se exige `Idempotency-Key`; no hay replay
+        idempotente ni 409 por conflicto (entran en F2).
+
+        Contrato objetivo F6+:
         Crea un pedido en estado PENDING con sus items de forma atómica.
         A partir de F3 escribe también el evento OrderCreated en outbox dentro de la misma transacción.
         A partir de F6 requiere JWT válido; el customerId se obtiene del claim `sub`.
@@ -42,7 +81,7 @@ paths:
         - name: Idempotency-Key
           in: header
           required: true
-          description: Clave de idempotencia por cliente (8..128 caracteres alfanuméricos, guion o guion bajo).
+          description: Clave de idempotencia por cliente (8..128 caracteres alfanuméricos, guion o guion bajo). Obligatoria en el contrato objetivo F6+ y desde F2; en F1 (solo dev) no se exige.
           schema:
             type: string
             minLength: 8
@@ -163,7 +202,10 @@ paths:
       operationId: getOrder
       summary: Consultar un pedido por ID
       description: |
-        Devuelve el pedido con sus items. A partir de F6 requiere JWT y solo devuelve
+        Contrato efectivo F1 (solo dev): sin JWT y sin verificacion de ownership; devuelve
+        el pedido si existe o 404 ORDER_NOT_FOUND si no existe.
+
+        Contrato objetivo F6+: devuelve el pedido con sus items y requiere JWT; solo devuelve
         pedidos cuyo customerId coincida con el claim `sub`; si no existe o no pertenece
         al cliente autenticado responde 404.
       parameters:
@@ -235,6 +277,7 @@ components:
       description: |
         JWT emitido por el Cognito User Pool (idToken o accessToken según configuración
         validada por el JWT authorizer de HTTP API; verificar en F6 la documentación vigente).
+        Aplica desde F6; en F1–F5 (dev) las rutas son públicas.
   schemas:
     CreateOrderRequest:
       type: object
@@ -250,8 +293,9 @@ components:
         paymentMethod:
           $ref: '#/components/schemas/PaymentMethod'
       description: |
-        Payload final (F6+). En F1–F5 (solo dev) se agrega el campo `customerId` requerido;
-        se elimina en F6 cuando el customerId sale del JWT.
+        Payload objetivo (F6+). En F1–F5 (solo dev) el body agrega el campo `customerId`
+        (string requerido) ademas de estos campos; se elimina en F6 cuando el customerId
+        sale del JWT.
     OrderItemInput:
       type: object
       additionalProperties: false

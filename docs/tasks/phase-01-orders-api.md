@@ -1,7 +1,7 @@
 ---
 phase: 1
 name: orders-api
-status: todo
+status: in_progress
 depends_on: [0]
 ---
 
@@ -25,8 +25,8 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 
 ## Tareas atómicas
 
-- [ ] Spec-first: ajustar `openapi.yaml`/notas de transición si hace falta; dejar claro el contrato F1 vs objetivo F6.
-- [ ] Crear `services/go.mod` y estructura `services/cmd/orders-api`, `services/internal/{config,domain,validation,repository,logging,httpapi}` con SDK de AWS v2 (`aws-lambda-go`, `dynamodb`).
+- [x] Spec-first: ajustar `openapi.yaml`/notas de transición si hace falta; dejar claro el contrato F1 vs objetivo F6.
+- [x] Crear `services/go.mod` y estructura `services/cmd/orders-api`, `services/internal/{config,domain,validation,repository,logging,httpapi}` con SDK de AWS v2 (`aws-lambda-go`, `dynamodb`).
 - [ ] Implementar validación, cálculo de totales en centavos, IDs UUID, timestamps UTC y `TransactWriteItems` (Order META + ITEM#sku).
 - [ ] Implementar `GET /orders/{id}` con `Query` por PK y respuesta 404 `ORDER_NOT_FOUND` si no existe.
 - [ ] Logs JSON con `log/slog` (estructura básica; se amplía en F7), sin PII sensible.
@@ -96,6 +96,10 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 - [ ] `STATE.md` actualizado y tag `phase-01`.
 
 ## Resultado y evidencia
+
+- **Punto 1 (spec-first, 2026-12-19):** `docs/spec/api/openapi.yaml` ahora declara explícitamente que es el contrato objetivo F6+ y agrega `x-dev-transition` con el contrato efectivo F1 (dev: sin JWT, `customerId` requerido en body, `Idempotency-Key` no exigido, GET sin ownership), F2–F5 (`Idempotency-Key` obligatorio) y F6+ (JWT + ownership). Se actualizaron descripciones de `POST /orders`, `GET /orders/{orderId}`, parámetro `Idempotency-Key`, `CreateOrderRequest` y `cognitoJwt`. `docs/spec/api/examples.md` agrega tabla de contrato por fase y sección **Contrato efectivo F1** con `curl` bash (POST sin auth/key con `customerId`, GET sin auth); F2–F5 queda separado. Pendiente continuar desde el punto 2 (estructura Go).
+
+- **Punto 2 (estructura Go, 2026-12-19):** creado `services/go.mod` (módulo `orders-api`, Go `1.27.3`), `go.sum`, `services/cmd/orders-api/main.go` (placeholder `lambda.Start`) y paquetes vacíos en `services/internal/{config,domain,validation,repository,logging,httpapi}`. Dependencias directas: `github.com/aws/aws-lambda-go v1.55.1` y `github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2`. Verificado con `gofmt`, `go mod tidy`, `go build ./...`, `go vet ./...` y `go test ./...` (todos OK; sin tests todavía). Pendiente continuar desde el punto 3 (validación/totales/TransactWriteItems).
 
 - Fecha:
 - Recursos creados / ARNs:
