@@ -1,16 +1,21 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/logging"
 	"orders-api/internal/validation"
 )
 
@@ -35,7 +40,7 @@ func (f *fakeStore) GetOrder(_ context.Context, _ string) (domain.Order, error) 
 }
 
 func newTestHandler(store OrderStore) *Handler {
-	h := NewHandler(store)
+	h := NewHandler(store, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	h.now = func() time.Time { return time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC) }
 	return h
 }
@@ -270,6 +275,56 @@ func TestHandleGetOrderStoreError(t *testing.T) {
 	}
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("StatusCode = %d, want 500; body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleCreateOrderLogsJSONWithoutPII(t *testing.T) {
+	var buf bytes.Buffer
+	logger := logging.NewWithWriter(&buf, "orders-api", "dev")
+	store := &fakeStore{}
+	h := NewHandler(store, logger)
+	h.now = func() time.Time { return time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC) }
+
+	body := `{"customerId":"sensitive-customer","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`
+	resp, err := h.Handle(context.Background(), postOrdersRequest(body))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("StatusCode = %d, want 201", resp.StatusCode)
+	}
+
+	logLine := strings.TrimSpace(buf.String())
+	if strings.Contains(logLine, "sensitive-customer") {
+		t.Fatalf("log contains customerId value: %s", logLine)
+	}
+	if strings.Contains(logLine, `"body"`) || strings.Contains(logLine, "SKU-001") {
+		t.Fatalf("log contains request body data: %s", logLine)
+	}
+
+	var record map[string]any
+	if err := json.Unmarshal([]byte(logLine), &record); err != nil {
+		t.Fatalf("log is not valid JSON: %v; line=%s", err, logLine)
+	}
+	for _, key := range []string{
+		"timestamp", "level", "message", "service", "environment",
+		"route", "method", "statusCode", "outcome", "durationMs", "requestId", "orderId",
+	} {
+		if _, ok := record[key]; !ok {
+			t.Errorf("log missing key %q: %s", key, logLine)
+		}
+	}
+	if record["service"] != "orders-api" || record["environment"] != "dev" {
+		t.Errorf("log service/environment = %v/%v", record["service"], record["environment"])
+	}
+	if record["route"] != "POST /orders" || record["method"] != "POST" {
+		t.Errorf("log route/method = %v/%v", record["route"], record["method"])
+	}
+	if record["statusCode"] != float64(http.StatusCreated) || record["outcome"] != "created" {
+		t.Errorf("log statusCode/outcome = %v/%v", record["statusCode"], record["outcome"])
+	}
+	if record["requestId"] != "req-123" || record["orderId"] != store.created.OrderID {
+		t.Errorf("log requestId/orderId = %v/%v", record["requestId"], record["orderId"])
 	}
 }
 
