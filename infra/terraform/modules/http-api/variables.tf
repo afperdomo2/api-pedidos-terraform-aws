@@ -8,11 +8,6 @@ variable "stage_name" {
   type        = string
 }
 
-variable "lambda_function_name" {
-  description = "Nombre de la función Lambda a invocar."
-  type        = string
-}
-
 variable "lambda_function_arn" {
   description = "ARN de la función Lambda a invocar."
   type        = string
