@@ -1,13 +1,13 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-21 (Fase 1 en ejecución: puntos 1–6/12 completados — contrato, estructura Go, POST/GET, logs JSON y build de Lambdas).
+> Última actualización: 2026-12-21 (Fase 1 en ejecución: puntos 1–7/12 completados — contrato, estructura Go, POST/GET, logs JSON, build de Lambdas y módulos Terraform).
 
 ## Resumen
 
-- **Fase en ejecución:** Fase 1 — API mínima de pedidos (`in_progress`, puntos 1–6 de 12 completados).
+- **Fase en ejecución:** Fase 1 — API mínima de pedidos (`in_progress`, puntos 1–7 de 12 completados).
 - **Fases completadas:** 1/12 (Fase 0 — Base, estado remoto y presupuesto).
-- **Próxima acción:** continuar Fase 1 desde el punto 7: crear los módulos Terraform `dynamodb`, `lambda-role`, `lambda-function` y `http-api`.
+- **Próxima acción:** continuar Fase 1 desde el punto 8: crear la tabla DynamoDB `orders-dev` en el root module `dev`.
 - **Infraestructura desplegada:** bucket S3 de state `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` y presupuesto AWS Budgets `orders-monthly-budget` (creados el 2026-12-18); email de confirmación de Budgets confirmado por el usuario.
 - **Limpieza pendiente:** no (recursos de Fase 0 activos y protegidos; el bucket tiene `prevent_destroy`).
 - **Repositorio Git:** rama `main` con commits locales y tag anotado `phase-00` creado el 2026-12-19.
@@ -23,7 +23,7 @@
 | Fase | Nombre | Estado | Evidencia |
 |---|---|---|---|
 | 0 | Base, estado remoto y presupuesto | `done` | **Fase 0 completada 2026-12-19** (tag `phase-00`): bootstrap aplicado (bucket `s3.tf` + presupuesto `budget.tf`), entornos `dev`/`prod` con backend S3, planes sin recursos (solo outputs), lockfiles versionados, email de Budgets confirmado, checklist 11/11 |
-| 1 | API mínima de pedidos | `in_progress` | Puntos 1–6/12 completados 2026-12-21: contrato F1 vs F6+; módulo Go y estructura; `POST /orders` (validación/totales/UUID/UTC/`TransactWriteItems`); `GET /orders/{id}` (`Query` por PK, `ConsistentRead`, `404 ORDER_NOT_FOUND`); logs JSON con `slog` (`timestamp`, `level`, `message`, `service`, `environment`, route/status/outcome/duration/requestId/orderId; sin PII) y `ENVIRONMENT`/`TABLE_NAME` en config; `scripts/build-lambdas.sh` (linux/arm64, `lambda.norpc`, `bootstrap` en raíz del zip, `make build-lambdas`); tests (build/vet/test/race OK). Pendiente: módulos Terraform, tabla, Lambda/rol, HTTP API, apply/curl |
+| 1 | API mínima de pedidos | `in_progress` | Puntos 1–7/12 completados 2026-12-21: contrato F1 vs F6+; módulo Go y estructura; `POST /orders` (validación/totales/UUID/UTC/`TransactWriteItems`); `GET /orders/{id}` (`Query` por PK, `ConsistentRead`, `404 ORDER_NOT_FOUND`); logs JSON con `slog` (`timestamp`, `level`, `message`, `service`, `environment`, route/status/outcome/duration/requestId/orderId; sin PII) y `ENVIRONMENT`/`TABLE_NAME` en config; `scripts/build-lambdas.sh` (linux/arm64, `lambda.norpc`, `bootstrap` en raíz del zip, `make build-lambdas`); módulos Terraform reutilizables `dynamodb`, `lambda-role`, `lambda-function`, `http-api`. Pendiente: tabla, Lambda/rol, HTTP API, apply/curl |
 | 2 | Idempotencia y validación | `todo` | — |
 | 3 | Eventos: Streams + outbox + EventBridge | `todo` | — |
 | 4 | Notificaciones con SQS + DLQ | `todo` | — |
@@ -51,4 +51,4 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 ## Próximos hitos
 
 1. **Fase 0:** completada y etiquetada como `phase-00`.
-2. **Fase 1:** en progreso — puntos 1–6 completados; siguiente punto 7 (módulos Terraform `dynamodb`, `lambda-role`, `lambda-function`, `http-api`).
+2. **Fase 1:** en progreso — puntos 1–7 completados; siguiente punto 8 (tabla DynamoDB `orders-dev`).
