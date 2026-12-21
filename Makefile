@@ -21,6 +21,7 @@ HELP_COLOR ?=
 .DEFAULT_GOAL := help
 
 .PHONY: help \
+        build-lambdas clean-build \
         tf-fmt tf-fmt-check tf-validate \
         tf-bootstrap-tfvars tf-bootstrap-init tf-bootstrap-plan tf-bootstrap-apply tf-bootstrap-output tf-bootstrap-destroy \
         tf-dev-tfvars tf-dev-init tf-dev-init-reconfigure tf-dev-plan tf-dev-apply tf-dev-output tf-dev-destroy \
@@ -45,11 +46,20 @@ help: ## Muestra esta ayuda agrupada por secciones
 		printf "  %-28s %s\n", "TF", "Binario de Terraform (actual: " tf ")"; \
 		printf "  %-28s %s\n", "CONFIRM", "Confirmacion para destroy: bootstrap, dev o prod"; \
 		printf "\n%sEjemplos:%s\n", Y, R; \
+		printf "  make build-lambdas\n"; \
 		printf "  make tf-fmt\n"; \
 		printf "  make tf-bootstrap-plan && make tf-bootstrap-apply\n"; \
 		printf "  make tf-dev-plan && make tf-dev-apply\n"; \
 		printf "  make tf-dev-destroy CONFIRM=dev\n\n"; \
 	}' $(MAKEFILE_LIST)
+
+##@ Build (Go Lambdas)
+
+build-lambdas: ## Compila las Lambdas (linux/arm64) y genera los zips en build/
+	./scripts/build-lambdas.sh
+
+clean-build: ## Elimina los artefactos generados en build/
+	rm -rf build
 
 ##@ Terraform — formato y validacion (global)
 
