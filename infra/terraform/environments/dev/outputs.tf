@@ -12,3 +12,13 @@ output "common_tags" {
   description = "Tags comunes aplicados por default_tags."
   value       = local.common_tags
 }
+
+output "orders_table_name" {
+  description = "Nombre de la tabla DynamoDB single-table de pedidos."
+  value       = module.orders_table.table_name
+}
+
+output "orders_table_arn" {
+  description = "ARN de la tabla DynamoDB single-table de pedidos."
+  value       = module.orders_table.table_arn
+}

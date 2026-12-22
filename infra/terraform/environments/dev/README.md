@@ -4,7 +4,14 @@ Root module de la aplicación para el entorno de desarrollo.
 
 ## Estado actual
 
-Esqueleto base sin recursos de aplicación todavía. Los recursos (DynamoDB, Lambdas, HTTP API, EventBridge, SQS, Step Functions, Cognito y observabilidad) se agregan en fases posteriores.
+La tabla DynamoDB single-table `orders-dev` está declarada mediante el módulo `modules/dynamodb` (Fase 1, punto 8). Todavía no se ha aplicado; la Lambda, el rol IAM y el HTTP API se agregarán en los puntos siguientes.
+
+Configuración declarada para la tabla:
+
+- Capacidad on-demand (`PAY_PER_REQUEST`), claves string `PK` y `SK`.
+- Cifrado en reposo activado con clave administrada por AWS; no se configura una CMK.
+- Protección contra borrado desactivada para el entorno de práctica.
+- Streams, TTL y PITR deshabilitados en Fase 1.
 
 ## Backend remoto
 
@@ -22,6 +29,8 @@ make tf-dev-tfvars
 ```
 
 Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real si todavía no existe el archivo local.
+
+La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn` estarán disponibles tras el `apply`.
 
 ## Uso (lo ejecuta el usuario)
 

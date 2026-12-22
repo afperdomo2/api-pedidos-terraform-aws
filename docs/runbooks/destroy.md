@@ -1,7 +1,7 @@
 # Runbook — Destruir recursos (terraform destroy)
 
 > Regla de `AGENTS.md`: el agente no ejecuta comandos de Terraform; este runbook es para que el usuario ejecute los comandos.
-> Estado actual: no hay recursos AWS desplegados (Fase 0 pendiente).
+> Estado actual: recursos de Fase 0 desplegados; `orders-dev` está declarado en Terraform, pero todavía no aplicado.
 
 ## 1. Orden de destrucción
 
@@ -19,6 +19,7 @@
 
 - `infra/terraform/environments/dev` y `infra/terraform/environments/prod` se destruyen con `terraform destroy`; el bucket de estado y el presupuesto viven en el root module `infra/terraform/bootstrap/state` y **no** se destruyen con los entornos.
 - El bucket `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` tiene `prevent_destroy = true`; para destruirlo hay que quitar esa protección de forma consciente y vaciar el bucket primero.
+- No existe un target Makefile para destruir bootstrap deliberadamente: el bucket protege el state remoto de los entornos y el presupuesto vive en el mismo root module. La eliminación es una operación excepcional que requiere inspección manual.
 - El bucket de estado contiene los states remotos de los entornos (ej. `dev/terraform.tfstate`); el state del bootstrap es local (`infra/terraform/bootstrap/state/terraform.tfstate`, ignorado por Git) y no está en el bucket. Mientras haya entornos o states en el bucket, no destruir el bucket.
 - Si hay dominio (F11) o KMS (F10): destruir primero los recursos que usan la CMK/dominio y la clave al final (ventana de eliminación de KMS de 7 días en dev); en Route 53, eliminar registros/hosted zone solo si se decide no conservar el dominio.
 

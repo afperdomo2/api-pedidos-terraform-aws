@@ -80,14 +80,13 @@ Reemplaza los placeholders por el account ID real y el nombre real del bucket.
 
 Desde la raíz del repo:
 
+Atajo compuesto estilo BodegaTech: inicializa, planifica y aplica automáticamente. Revisa antes `terraform.tfvars`; no pausa para inspeccionar el plan:
+
 ```bash
-make tf-bootstrap-init
-make tf-bootstrap-plan
-make tf-bootstrap-apply
-make tf-bootstrap-output
+make tf-bootstrap
 ```
 
-O directamente en este directorio:
+`make tf-bootstrap` no pausa para revisar el plan. Si necesitas inspeccionarlo manualmente, ejecuta Terraform directamente desde este directorio:
 
 ```bash
 terraform init
@@ -98,7 +97,13 @@ terraform show bootstrap.tfplan
 terraform apply bootstrap.tfplan
 ```
 
-Outputs esperados tras el apply:
+El `apply` muestra los outputs al terminar. Para consultarlos después:
+
+```bash
+terraform -chdir=infra/terraform/bootstrap/state output
+```
+
+Outputs disponibles:
 
 - `state_bucket_name`: nombre del bucket creado.
 - `state_bucket_arn`: ARN del bucket.

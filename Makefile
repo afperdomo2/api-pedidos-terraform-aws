@@ -23,7 +23,7 @@ HELP_COLOR ?=
 .PHONY: help \
         build-lambdas clean-build \
         tf-fmt tf-fmt-check tf-validate \
-        tf-bootstrap-tfvars tf-bootstrap-init tf-bootstrap-plan tf-bootstrap-apply tf-bootstrap-output tf-bootstrap-destroy \
+        tf-bootstrap tf-bootstrap-tfvars \
         tf-dev-tfvars tf-dev-init tf-dev-init-reconfigure tf-dev-plan tf-dev-apply tf-dev-output tf-dev-destroy \
         tf-prod-tfvars tf-prod-init tf-prod-init-reconfigure tf-prod-plan tf-prod-apply tf-prod-output tf-prod-destroy
 
@@ -44,11 +44,11 @@ help: ## Muestra esta ayuda agrupada por secciones
 	END { \
 		printf "\n%sVariables:%s\n", Y, R; \
 		printf "  %-28s %s\n", "TF", "Binario de Terraform (actual: " tf ")"; \
-		printf "  %-28s %s\n", "CONFIRM", "Confirmacion para destroy: bootstrap, dev o prod"; \
+		printf "  %-28s %s\n", "CONFIRM", "Confirmacion para destroy: dev o prod"; \
 		printf "\n%sEjemplos:%s\n", Y, R; \
 		printf "  make build-lambdas\n"; \
 		printf "  make tf-fmt\n"; \
-		printf "  make tf-bootstrap-plan && make tf-bootstrap-apply\n"; \
+		printf "  make tf-bootstrap\n"; \
 		printf "  make tf-dev-plan && make tf-dev-apply\n"; \
 		printf "  make tf-dev-destroy CONFIRM=dev\n\n"; \
 	}' $(MAKEFILE_LIST)
@@ -61,7 +61,7 @@ build-lambdas: ## Compila las Lambdas (linux/arm64) y genera los zips en build/
 clean-build: ## Elimina los artefactos generados en build/
 	rm -rf build
 
-##@ Terraform — formato y validacion (global)
+##@ Terraform
 
 tf-fmt: ## Formatea todos los archivos .tf y .tfvars de infra/terraform
 	$(TF) fmt -recursive $(INFRA_DIR)
@@ -76,8 +76,6 @@ tf-validate: ## Valida bootstrap, dev y prod sin configurar el backend remoto
 		$(TF) -chdir=$$dir validate; \
 	done
 
-##@ Terraform — bootstrap (bucket de state, state local)
-
 tf-bootstrap-tfvars: ## Crea bootstrap/state/terraform.tfvars desde el ejemplo si no existe
 	@if [ -f "$(BOOTSTRAP_DIR)/terraform.tfvars" ]; then \
 		echo "$(BOOTSTRAP_DIR)/terraform.tfvars ya existe; no se sobrescribe"; \
@@ -86,24 +84,12 @@ tf-bootstrap-tfvars: ## Crea bootstrap/state/terraform.tfvars desde el ejemplo s
 		echo "Creado $(BOOTSTRAP_DIR)/terraform.tfvars; edita allowed_account_ids y state_bucket_name"; \
 	fi
 
-tf-bootstrap-init: ## Inicializa Terraform en bootstrap/state (backend local por defecto)
+tf-bootstrap: ## Inicializa, planifica y aplica bootstrap automáticamente
+	@test -f "$(BOOTSTRAP_DIR)/terraform.tfvars" || { echo "Falta $(BOOTSTRAP_DIR)/terraform.tfvars. Ejecuta make tf-bootstrap-tfvars, edita los valores y vuelve a intentarlo."; exit 1; }
 	$(TF) -chdir=$(BOOTSTRAP_DIR) init -input=false
-
-tf-bootstrap-plan: ## Genera bootstrap.tfplan (no aplica cambios)
-	@test -f "$(BOOTSTRAP_DIR)/terraform.tfvars" || { echo "Falta $(BOOTSTRAP_DIR)/terraform.tfvars. Ejecuta: make tf-bootstrap-tfvars"; exit 1; }
 	$(TF) -chdir=$(BOOTSTRAP_DIR) plan -input=false -out=bootstrap.tfplan
-
-tf-bootstrap-apply: ## Aplica bootstrap.tfplan (requiere make tf-bootstrap-plan)
-	@test -f "$(BOOTSTRAP_DIR)/bootstrap.tfplan" || { echo "Falta $(BOOTSTRAP_DIR)/bootstrap.tfplan. Ejecuta: make tf-bootstrap-plan"; exit 1; }
 	$(TF) -chdir=$(BOOTSTRAP_DIR) apply -input=false bootstrap.tfplan
 	@rm -f "$(BOOTSTRAP_DIR)/bootstrap.tfplan"
-
-tf-bootstrap-output: ## Muestra los outputs del bootstrap
-	$(TF) -chdir=$(BOOTSTRAP_DIR) output
-
-tf-bootstrap-destroy: ## Destruye bootstrap (exige CONFIRM=bootstrap; el bucket tiene prevent_destroy)
-	@test "$(CONFIRM)" = "bootstrap" || { echo "Usa: make tf-bootstrap-destroy CONFIRM=bootstrap (y quita antes prevent_destroy del bucket)"; exit 1; }
-	$(TF) -chdir=$(BOOTSTRAP_DIR) destroy
 
 ##@ Terraform — dev
 
