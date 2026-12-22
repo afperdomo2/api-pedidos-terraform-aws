@@ -212,8 +212,7 @@ api-pedidos-terraform-aws/
 │   └── terraform/
 │       ├── modules/
 │       │   ├── dynamodb/
-│       │   ├── lambda-role/
-│       │   ├── lambda-function/
+│       │   ├── lambda/             # función, rol IAM y log group
 │       │   ├── http-api/
 │       │   ├── eventbridge/
 │       │   ├── sqs/

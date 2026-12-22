@@ -1,9 +1,5 @@
 # Recursos base de la aplicación en dev.
 
-# Obtiene datos de la cuenta y partición para construir el ARN del log group sin un ciclo entre módulos.
-data "aws_caller_identity" "current" {}
-data "aws_partition" "current" {}
-
 # Tabla single-table de pedidos; TTL y Streams se habilitarán en fases posteriores.
 module "orders_table" {
   source = "../../modules/dynamodb"
@@ -30,26 +26,16 @@ module "orders_table" {
   tags                           = local.common_tags
 }
 
-# Rol propio de orders-api con acceso mínimo a la tabla y a su log group.
-module "orders_api_role" {
-  source = "../../modules/lambda-role"
-
-  role_name          = local.orders_api_function_name
-  dynamodb_table_arn = module.orders_table.table_arn
-  log_group_arn      = local.orders_api_log_group_arn
-  tags               = local.common_tags
-}
-
-# Lambda Go ARM64 para crear y consultar pedidos; el ZIP se genera con make build-lambdas.
+# Lambda, rol de ejecución y log group de orders-api creados juntos como una unidad.
 module "orders_api" {
-  source = "../../modules/lambda-function"
+  source = "../../modules/lambda"
 
-  function_name = local.orders_api_function_name
-  role_arn      = module.orders_api_role.role_arn
-  package_path  = "${path.root}/../../../../build/orders-api.zip"
-  runtime       = "provided.al2023"
-  architecture  = "arm64"
-  handler       = "bootstrap"
+  function_name      = local.orders_api_function_name
+  dynamodb_table_arn = module.orders_table.table_arn
+  package_path       = "${path.root}/../../../../build/orders-api.zip"
+  runtime            = "provided.al2023"
+  architecture       = "arm64"
+  handler            = "bootstrap"
   environment_variables = {
     ENVIRONMENT = var.environment
     TABLE_NAME  = module.orders_table.table_name

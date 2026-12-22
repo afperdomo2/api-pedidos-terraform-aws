@@ -31,7 +31,7 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 - [x] Implementar `GET /orders/{id}` con `Query` por PK y respuesta 404 `ORDER_NOT_FOUND` si no existe.
 - [x] Logs JSON con `log/slog` (estructura básica; se amplía en F7), sin PII sensible.
 - [x] Crear `scripts/build-lambdas.sh`: compilar `GOOS=linux GOARCH=arm64 CGO_ENABLED=0` con `-tags lambda.norpc`, binario `bootstrap` en raíz del zip en `build/`.
-- [x] Crear módulos Terraform `dynamodb`, `lambda-role`, `lambda-function`, `http-api` reutilizables (con variables y outputs).
+- [x] Crear módulos Terraform `dynamodb`, `lambda` (incluye rol IAM y log group), `http-api` reutilizables (con variables y outputs).
 - [x] Tabla `orders-dev`: on-demand, PK/SK, SSE AWS-owned, `deletion_protection = false`; Streams y TTL deshabilitados hasta F2/F3.
 - [x] Lambda `orders-api-dev`: runtime `provided.al2023`, `architectures = ["arm64"]`, handler `bootstrap`, log group propio retención 7 días; rol IAM propio con DynamoDB `PutItem`/`GetItem`/`Query` sobre la tabla y logs solo a su log group.
 - [ ] HTTP API con integración `AWS_PROXY` payload 2.0, rutas `POST /orders` y `GET /orders/{id}`, stage `dev` con `auto_deploy` y throttling base (ej. rate 10 rps / burst 20); `aws_lambda_permission` acotado.
@@ -52,8 +52,8 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 + services/internal/httpapi/*.go
 + scripts/build-lambdas.sh
 + infra/terraform/modules/dynamodb/{main,variables,outputs,versions}.tf
-+ infra/terraform/modules/lambda-role/{main,variables,outputs,versions}.tf
-+ infra/terraform/modules/lambda-function/{main,variables,outputs,versions}.tf
++ infra/terraform/modules/lambda/{main,iam,logs,variables,outputs,versions}.tf
++ infra/terraform/modules/lambda/README.md
 + infra/terraform/modules/http-api/{main,variables,outputs,versions}.tf
 + infra/terraform/environments/dev/main.tf (y ajustes en versions/providers/locals/outputs)
 ~ docs/STATE.md
@@ -109,11 +109,11 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 
 - **Punto 6 (build de Lambdas, 2026-12-21):** creado `scripts/build-lambdas.sh` (bash, `set -euo pipefail`) que descubre las Lambdas en `services/cmd/*` (o compila solo las indicadas como argumento) y por cada una: compila con `CGO_ENABLED=0 GOOS=linux GOARCH=arm64`, `-trimpath`, `-tags lambda.norpc` y `-ldflags='-s -w -buildid='` a `build/<lambda>/bootstrap`; empaqueta con `zip -X -9` dejando `bootstrap` en la raíz de `build/<lambda>.zip`; verifica el contenido del zip con `unzip -Z1` y avisa si `file` no reporta ARM aarch64; imprime tamaño y `sha256` de cada zip. Variables opcionales `BUILD_DIR`, `LAMBDA_GOOS`, `LAMBDA_GOARCH`. Agregados targets `make build-lambdas` y `make clean-build`. Verificado: `./scripts/build-lambdas.sh` genera `build/orders-api.zip` (1 archivo `bootstrap`, ELF 64-bit ARM aarch64 estático y stripped), funciona invocado desde otro directorio y falla con exit 1 si la Lambda no existe. `build/` y `*.zip` ya están en `.gitignore`. Continuado desde el punto 7 (módulos Terraform).
 
-- **Punto 7 (módulos Terraform, 2026-12-21):** creados los módulos reutilizables `dynamodb`, `lambda-role`, `lambda-function` y `http-api`, con `main.tf`, `variables.tf`, `outputs.tf` y `versions.tf`. La tabla admite claves PK/SK, cifrado, Streams/TTL y PITR como opciones. El rol crea trust policy para `lambda.amazonaws.com` y permisos inline separados para DynamoDB y logs propios. La Lambda crea su log group con retención configurable y acepta ZIP ARM64 `provided.al2023/bootstrap`. El HTTP API crea integración AWS_PROXY payload 2.0, rutas parametrizadas, stage con auto deploy, throttling y permisos de invocación por ruta. Punto 7 completado; continuar desde el punto 8 (tabla `orders-dev`).
+- **Punto 7 (módulos Terraform, 2026-12-21; ajustado):** creados los módulos reutilizables `dynamodb`, `lambda` y `http-api`. El módulo `lambda` agrupa función, rol IAM, trust policy, permissions policy y log group en un solo límite, organizando recursos en `main.tf`, `iam.tf` y `logs.tf`. El HTTP API crea integración AWS_PROXY payload 2.0, rutas parametrizadas, stage con auto deploy, throttling y permisos de invocación por ruta. Punto 7 completado; continuar desde el punto 8 (tabla `orders-dev`).
 
 - **Punto 8 (tabla DynamoDB, 2026-12-21):** instanciado `modules/dynamodb` en `infra/terraform/environments/dev/main.tf` para crear `orders-dev` con capacidad on-demand, claves string `PK`/`SK`, cifrado en reposo con clave administrada por AWS, protección contra borrado desactivada y Streams, TTL y PITR deshabilitados. Se agregaron outputs `orders_table_name` y `orders_table_arn` y se actualizó el README de `dev`. Pendiente ejecutar Terraform; la tabla está declarada pero todavía no aplicada en AWS. Continuar desde el punto 9 (Lambda, rol IAM y log group).
 
-- **Punto 9 (Lambda y rol IAM, 2026-12-21):** instanciados los módulos `lambda-role` y `lambda-function` en `environments/dev`. Se declara `orders-api-dev` (`provided.al2023`, ARM64, `bootstrap`) con `TABLE_NAME=orders-dev`, `ENVIRONMENT=dev` y log group con retención de 7 días. El rol propio confía en `lambda.amazonaws.com` y limita DynamoDB a `GetItem`/`PutItem`/`Query` sobre `orders-dev` y CloudWatch Logs a su log group. Se calcula el ARN del log group desde cuenta/región/nombre para evitar dependencia circular entre rol y Lambda. Outputs y README de `dev` actualizados. La infraestructura sigue declarada pero no aplicada; continuar desde el punto 10 (HTTP API).
+- **Punto 9 (Lambda y rol IAM, 2026-12-21; módulo consolidado):** instanciado `modules/lambda` en `environments/dev`. Se declara `orders-api-dev` (`provided.al2023`, ARM64, `bootstrap`) con `TABLE_NAME=orders-dev`, `ENVIRONMENT=dev` y log group con retención de 7 días. El módulo crea un rol propio, con trust policy para `lambda.amazonaws.com` y permisos DynamoDB `GetItem`/`PutItem`/`Query` solo sobre `orders-dev`, además de permisos de logs solo sobre su log group. El ARN del log group se referencia directamente dentro del módulo, eliminando el cálculo en `locals.tf` y el enlace entre dos módulos. Outputs y README de `dev` actualizados. La infraestructura sigue declarada pero no aplicada; continuar desde el punto 10 (HTTP API).
 
 - Fecha:
 - Recursos creados / ARNs:

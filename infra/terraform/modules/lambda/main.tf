@@ -1,14 +1,7 @@
-# Log group propio de la función con retención configurable.
-resource "aws_cloudwatch_log_group" "main" {
-  name              = "/aws/lambda/${var.function_name}"
-  retention_in_days = var.log_retention_days
-  tags              = var.tags
-}
-
-# Función Go empaquetada como ZIP, con arquitectura y runtime configurables.
+# Función ZIP que depende de su rol, permisos IAM y log group.
 resource "aws_lambda_function" "main" {
   function_name                  = var.function_name
-  role                           = var.role_arn
+  role                           = aws_iam_role.main.arn
   filename                       = var.package_path
   source_code_hash               = filebase64sha256(var.package_path)
   package_type                   = "Zip"
@@ -33,5 +26,8 @@ resource "aws_lambda_function" "main" {
     log_group  = aws_cloudwatch_log_group.main.name
   }
 
-  depends_on = [aws_cloudwatch_log_group.main]
+  depends_on = [
+    aws_cloudwatch_log_group.main,
+    aws_iam_role_policy.main
+  ]
 }

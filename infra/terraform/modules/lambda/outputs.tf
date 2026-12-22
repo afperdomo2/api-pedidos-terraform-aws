@@ -9,8 +9,18 @@ output "function_arn" {
 }
 
 output "invoke_arn" {
-  description = "ARN usado para invocar la Lambda."
+  description = "ARN usado para integrar la Lambda con API Gateway."
   value       = aws_lambda_function.main.invoke_arn
+}
+
+output "role_name" {
+  description = "Nombre del rol exclusivo de ejecución de esta Lambda."
+  value       = aws_iam_role.main.name
+}
+
+output "role_arn" {
+  description = "ARN del rol de ejecución de esta Lambda."
+  value       = aws_iam_role.main.arn
 }
 
 output "log_group_name" {

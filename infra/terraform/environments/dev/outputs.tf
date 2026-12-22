@@ -33,6 +33,11 @@ output "orders_api_function_arn" {
   value       = module.orders_api.function_arn
 }
 
+output "orders_api_role_arn" {
+  description = "ARN del rol de ejecución exclusivo de la Lambda de pedidos."
+  value       = module.orders_api.role_arn
+}
+
 output "orders_api_log_group_name" {
   description = "Nombre del log group de la función Lambda de pedidos."
   value       = module.orders_api.log_group_name

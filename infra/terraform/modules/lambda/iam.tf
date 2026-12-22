@@ -1,4 +1,4 @@
-# Define la trust policy para que el servicio Lambda pueda asumir el rol.
+# Permite que el servicio Lambda asuma el rol de ejecución.
 data "aws_iam_policy_document" "assume_role" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -11,7 +11,7 @@ data "aws_iam_policy_document" "assume_role" {
   }
 }
 
-# Limita los permisos a la tabla DynamoDB y al log group de esta Lambda.
+# Limita DynamoDB a la tabla y los logs al log group de esta función.
 data "aws_iam_policy_document" "permissions" {
   statement {
     actions   = sort(var.dynamodb_actions)
@@ -22,13 +22,13 @@ data "aws_iam_policy_document" "permissions" {
   statement {
     actions   = sort(var.log_actions)
     effect    = "Allow"
-    resources = ["${var.log_group_arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.main.arn}:*"]
   }
 }
 
-# Rol de ejecución propio que Lambda asume para ejecutar la función.
+# Rol de ejecución exclusivo de la función Lambda.
 resource "aws_iam_role" "main" {
-  name               = var.role_name
+  name               = var.function_name
   assume_role_policy = data.aws_iam_policy_document.assume_role.json
   tags               = var.tags
 }

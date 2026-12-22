@@ -1,11 +1,29 @@
 variable "function_name" {
-  description = "Nombre de la función Lambda."
+  description = "Nombre de la función Lambda y de su rol de ejecución."
   type        = string
 }
 
-variable "role_arn" {
-  description = "ARN del rol de ejecución de la Lambda."
+variable "dynamodb_table_arn" {
+  description = "ARN de la tabla DynamoDB a la que tendrá acceso la función."
   type        = string
+}
+
+variable "dynamodb_actions" {
+  description = "Acciones DynamoDB permitidas sobre la tabla."
+  type        = set(string)
+  default     = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"]
+}
+
+variable "log_actions" {
+  description = "Acciones de CloudWatch Logs permitidas sobre el log group propio."
+  type        = set(string)
+  default     = ["logs:CreateLogStream", "logs:PutLogEvents"]
+}
+
+variable "policy_name" {
+  description = "Nombre de la política inline de permisos mínimos."
+  type        = string
+  default     = "least-privilege"
 }
 
 variable "package_path" {
@@ -14,13 +32,13 @@ variable "package_path" {
 }
 
 variable "runtime" {
-  description = "Runtime de la Lambda."
+  description = "Runtime de la función Lambda."
   type        = string
   default     = "provided.al2023"
 }
 
 variable "architecture" {
-  description = "Arquitectura de la Lambda."
+  description = "Arquitectura de la función Lambda."
   type        = string
   default     = "arm64"
 
@@ -31,13 +49,13 @@ variable "architecture" {
 }
 
 variable "handler" {
-  description = "Handler o nombre del binario bootstrap."
+  description = "Nombre del ejecutable dentro del ZIP."
   type        = string
   default     = "bootstrap"
 }
 
 variable "environment_variables" {
-  description = "Variables de entorno de la función."
+  description = "Variables de entorno de la función Lambda."
   type        = map(string)
   default     = {}
 }
@@ -79,13 +97,13 @@ variable "memory_size" {
 }
 
 variable "reserved_concurrent_executions" {
-  description = "Concurrencia reservada de la función. Usa -1 para no reservar."
+  description = "Concurrencia reservada; -1 no reserva concurrencia para esta función."
   type        = number
   default     = -1
 }
 
 variable "tags" {
-  description = "Etiquetas adicionales para los recursos Lambda."
+  description = "Etiquetas adicionales para los recursos de Lambda."
   type        = map(string)
   default     = {}
 }

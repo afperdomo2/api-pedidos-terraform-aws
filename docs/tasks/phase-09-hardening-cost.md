@@ -33,7 +33,7 @@ Limitar el blast radius y el gasto: concurrencia reservada por Lambda, throttlin
 ## Archivos esperados (+ / ~)
 
 ```text
-~ infra/terraform/modules/lambda-function/*.tf (concurrencia, timeout, memoria)
+~ infra/terraform/modules/lambda/*.tf (concurrencia, timeout, memoria)
 ~ infra/terraform/modules/http-api/*.tf (throttling)
 ~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md

@@ -4,7 +4,7 @@ Root module de la aplicación para el entorno de desarrollo.
 
 ## Estado actual
 
-La tabla DynamoDB single-table `orders-dev` (punto 8) y la Lambda `orders-api-dev` con su rol IAM y log group (punto 9) están declarados mediante módulos reutilizables. Todavía no se han aplicado en AWS; el HTTP API se agregará en el siguiente punto.
+La tabla DynamoDB single-table `orders-dev` (punto 8) y la Lambda `orders-api-dev` (punto 9) están declarados mediante módulos reutilizables. El módulo `lambda` crea juntos la función, su rol IAM propio y su log group. Todavía no se han aplicado en AWS; el HTTP API se agregará en el siguiente punto.
 
 Configuración declarada para la tabla:
 
@@ -34,8 +34,6 @@ Rol orders-api-dev
          └─ Logs CreateLogStream / PutLogEvents → log group propio
 ```
 
-El ARN del log group se calcula en `locals.tf` usando la región, cuenta y nombre de función. Así, la policy del rol no depende del módulo Lambda que a su vez necesita ese rol, evitando una dependencia circular.
-
 ## Backend remoto
 
 - Bucket: `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` (lo crea el root module `infra/terraform/bootstrap/state`).
@@ -53,7 +51,7 @@ make tf-dev-tfvars
 
 Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real si todavía no existe el archivo local.
 
-La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con `orders_api_function_name`, `orders_api_function_arn` y `orders_api_log_group_name`, estarán disponibles tras el `apply`.
+La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con `orders_api_function_name`, `orders_api_function_arn`, `orders_api_role_arn` y `orders_api_log_group_name`, estarán disponibles tras el `apply`.
 
 ## Uso (lo ejecuta el usuario)
 

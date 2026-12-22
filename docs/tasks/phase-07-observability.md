@@ -43,8 +43,7 @@ Hacer observable todo el flujo: logs JSON con correlación, métricas de negocio
 ~ infra/terraform/modules/http-api/*.tf (access logs)
 ~ services/internal/logging/*.go
 ~ services/cmd/*/main.go (instrumentación)
-~ infra/terraform/modules/lambda-function/*.tf (tracing_config)
-~ infra/terraform/modules/lambda-role/*.tf o políticas de roles (X-Ray)
+~ infra/terraform/modules/lambda/*.tf (tracing_config y permisos X-Ray)
 ~ infra/terraform/modules/step-functions/*.tf (tracing)
 ~ docs/STATE.md
 ~ docs/spec/nfr.md
