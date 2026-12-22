@@ -27,7 +27,7 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 - [x] En replay con mismo hash: devolver status/body guardados y header `Idempotency-Replayed: true`.
 - [x] En misma key con hash distinto: `409 IDEMPOTENCY_CONFLICT`.
 - [x] Habilitar TTL (`expiresAt`) en la tabla Terraform.
-- [ ] Pruebas unitarias de validación/idempotency (pueden ampliarse en F8).
+- [x] Pruebas unitarias de validación/idempotency (pueden ampliarse en F8).
 - [ ] Verificar con `curl` bash: crear, repetir, repetir con body distinto, header faltante, body inválido, concurrencia básica (dos requests simultáneos con misma key).
 - [ ] Actualizar evidencia, `STATE.md` y tag `phase-02`.
 
@@ -91,6 +91,7 @@ Resultado esperado: un solo pedido creado; replay devuelve el mismo `orderId`; c
 
 ## Resultado y evidencia
 
+- **Punto 8 (pruebas unitarias, 2026-12-22):** `make test-go` pasó. Se agregaron casos de JSON malformado y múltiples valores JSON en `httpapi_test.go`; ambos responden `400 VALIDATION_ERROR` y no llaman al repositorio. La suite existente cubre validación de clave, hash canónico, expiración, condición transaccional, replay y conflicto.
 - Fecha:
 - Pruebas ejecutadas y resultados:
 - Incidencias / ajustes:

@@ -289,6 +289,53 @@ func TestHandleCreateOrderUnknownField(t *testing.T) {
 	}
 }
 
+func TestHandleCreateOrderRejectsMalformedJSONAndTrailingData(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{name: "malformed JSON", body: `{"customerId":`},
+		{
+			name: "multiple JSON values",
+			body: `{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"} {}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+			h := newTestHandler(store)
+
+			resp, err := h.Handle(context.Background(), postOrdersRequest(tt.body))
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("StatusCode = %d, want 400; body=%s", resp.StatusCode, resp.Body)
+			}
+			if store.calls != 0 {
+				t.Fatalf("store.calls = %d, want 0", store.calls)
+			}
+
+			var payload struct {
+				Error struct {
+					Code    string                  `json:"code"`
+					Details []validation.FieldError `json:"details"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(resp.Body), &payload); err != nil {
+				t.Fatalf("unmarshal error response: %v", err)
+			}
+			if payload.Error.Code != "VALIDATION_ERROR" {
+				t.Errorf("error.code = %q, want VALIDATION_ERROR", payload.Error.Code)
+			}
+			if len(payload.Error.Details) != 1 || payload.Error.Details[0].Field != "body" {
+				t.Errorf("error.details = %+v, want one body detail", payload.Error.Details)
+			}
+		})
+	}
+}
+
 func TestHandleCreateOrderStoreError(t *testing.T) {
 	store := &fakeStore{err: errors.New("dynamo error")}
 	h := newTestHandler(store)
