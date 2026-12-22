@@ -50,6 +50,7 @@ func postOrdersRequest(body string) events.APIGatewayV2HTTPRequest {
 		RouteKey: "POST /orders",
 		RawPath:  "/orders",
 		Body:     body,
+		Headers:  map[string]string{"idempotency-key": "valid_key-123"},
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			RequestID: "req-123",
 			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
@@ -127,6 +128,70 @@ func TestHandleCreateOrderValidationError(t *testing.T) {
 	}
 	if len(payload.Error.Details) == 0 {
 		t.Error("error.details is empty")
+	}
+}
+
+func TestHandleCreateOrderRequiresIdempotencyKey(t *testing.T) {
+	store := &fakeStore{}
+	h := newTestHandler(store)
+	req := postOrdersRequest(`{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`)
+	req.Headers = nil
+
+	resp, err := h.Handle(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("StatusCode = %d, want 400; body=%s", resp.StatusCode, resp.Body)
+	}
+	if store.calls != 0 {
+		t.Fatalf("store.calls = %d, want 0", store.calls)
+	}
+
+	var payload struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &payload); err != nil {
+		t.Fatalf("unmarshal error response: %v", err)
+	}
+	if payload.Error.Code != "IDEMPOTENCY_KEY_REQUIRED" {
+		t.Errorf("error.code = %q, want IDEMPOTENCY_KEY_REQUIRED", payload.Error.Code)
+	}
+}
+
+func TestHandleCreateOrderRejectsInvalidIdempotencyKey(t *testing.T) {
+	store := &fakeStore{}
+	h := newTestHandler(store)
+	req := postOrdersRequest(`{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`)
+	req.Headers = map[string]string{"Idempotency-Key": "not valid"}
+
+	resp, err := h.Handle(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("StatusCode = %d, want 400; body=%s", resp.StatusCode, resp.Body)
+	}
+	if store.calls != 0 {
+		t.Fatalf("store.calls = %d, want 0", store.calls)
+	}
+
+	var payload struct {
+		Error struct {
+			Code    string                  `json:"code"`
+			Details []validation.FieldError `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &payload); err != nil {
+		t.Fatalf("unmarshal error response: %v", err)
+	}
+	if payload.Error.Code != "VALIDATION_ERROR" {
+		t.Errorf("error.code = %q, want VALIDATION_ERROR", payload.Error.Code)
+	}
+	if len(payload.Error.Details) != 1 || payload.Error.Details[0].Field != "Idempotency-Key" {
+		t.Errorf("error.details = %+v, want one Idempotency-Key detail", payload.Error.Details)
 	}
 }
 

@@ -92,6 +92,23 @@ func (h *Handler) route(ctx context.Context, req events.APIGatewayV2HTTPRequest)
 func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2HTTPRequest) requestResult {
 	reqID := requestID(req)
 
+	idempotencyKey, hasIdempotencyKey := headerValue(req.Headers, "Idempotency-Key")
+	if !hasIdempotencyKey || idempotencyKey == "" {
+		return requestResult{
+			response: errorResponse(http.StatusBadRequest, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required", reqID, nil),
+			outcome:  "validation_error",
+		}
+	}
+	if !validation.IsValidIdempotencyKey(idempotencyKey) {
+		return requestResult{
+			response: validationErrorResponse(reqID, []validation.FieldError{{
+				Field:   "Idempotency-Key",
+				Message: "must match ^[A-Za-z0-9_-]{8,128}$",
+			}}),
+			outcome: "validation_error",
+		}
+	}
+
 	body := req.Body
 	if req.IsBase64Encoded {
 		decoded, err := base64.StdEncoding.DecodeString(body)
@@ -254,6 +271,15 @@ func orderIDFromRequest(req events.APIGatewayV2HTTPRequest) (string, bool) {
 	}
 
 	return orderID, true
+}
+
+func headerValue(headers map[string]string, name string) (string, bool) {
+	for key, value := range headers {
+		if strings.EqualFold(key, name) {
+			return value, true
+		}
+	}
+	return "", false
 }
 
 func validationErrorResponse(reqID string, details []validation.FieldError) events.APIGatewayV2HTTPResponse {

@@ -8,6 +8,7 @@ import (
 )
 
 var skuPattern = regexp.MustCompile(`^SKU-[A-Z0-9-]+$`)
+var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
 const (
 	MinItems                  = 1
@@ -39,6 +40,11 @@ type CreateOrderRequest struct {
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+}
+
+// IsValidIdempotencyKey indica si la clave cumple el contrato de la API.
+func IsValidIdempotencyKey(key string) bool {
+	return idempotencyKeyPattern.MatchString(key)
 }
 
 // ValidateCreateOrder valida las reglas de negocio del body de creación de pedido.
