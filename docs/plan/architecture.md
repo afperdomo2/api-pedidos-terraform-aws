@@ -1,5 +1,7 @@
 # Arquitectura
 
+> Vista operativa, flujos complejos, entornos `dev`/`prod` y diagrama de recursos Terraform ↔ AWS: [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
+
 ## 1. Propósito y alcance
 
 API de pedidos/e-commerce orientada a eventos, serverless, desplegada con Terraform y Lambdas en Go.

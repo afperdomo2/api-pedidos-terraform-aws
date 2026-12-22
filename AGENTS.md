@@ -46,6 +46,7 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 |---|---|
 | ¿Dónde estamos y qué sigue? | `docs/STATE.md` |
 | ¿Cómo está diseñado y por qué? | `docs/plan/architecture.md`, `docs/adr/` |
+| ¿Cómo fluye y qué recursos se relacionan? | `docs/ARCHITECTURE.md`, `docs/diagrams/` |
 | ¿En qué orden y a qué costo? | `docs/plan/phases.md`, `docs/plan/costs-and-risks.md` |
 | ¿Qué debe hacer el sistema? | `docs/spec/requirements.md`, `docs/spec/domain-model.md` |
 | ¿Cuál es el contrato HTTP? | `docs/spec/api/openapi.yaml` |
