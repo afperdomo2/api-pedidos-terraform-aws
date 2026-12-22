@@ -328,7 +328,7 @@ func TestHandleCreateOrderReplayReadErrorReturnsInternalError(t *testing.T) {
 	}
 }
 
-func TestHandleCreateOrderDifferentHashIsNotReplayed(t *testing.T) {
+func TestHandleCreateOrderDifferentHashReturnsConflict(t *testing.T) {
 	store := &fakeStore{
 		err: domain.ErrIdempotencyKeyAlreadyUsed,
 		storedIdempotencyRecord: idempotency.Record{
@@ -345,11 +345,34 @@ func TestHandleCreateOrderDifferentHashIsNotReplayed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if resp.StatusCode != http.StatusInternalServerError {
-		t.Fatalf("StatusCode = %d, want 500 until conflict handling is implemented", resp.StatusCode)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("StatusCode = %d, want 409", resp.StatusCode)
 	}
 	if resp.Headers["Idempotency-Replayed"] != "" {
 		t.Errorf("Idempotency-Replayed = %q, want no replay header", resp.Headers["Idempotency-Replayed"])
+	}
+
+	var payload struct {
+		Error struct {
+			Code      string `json:"code"`
+			Message   string `json:"message"`
+			RequestID string `json:"requestId"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &payload); err != nil {
+		t.Fatalf("unmarshal conflict response: %v", err)
+	}
+	if payload.Error.Code != "IDEMPOTENCY_CONFLICT" {
+		t.Errorf("error.code = %q, want IDEMPOTENCY_CONFLICT", payload.Error.Code)
+	}
+	if payload.Error.Message != "Idempotency-Key was already used with a different request payload" {
+		t.Errorf("error.message = %q", payload.Error.Message)
+	}
+	if payload.Error.RequestID != "req-123" {
+		t.Errorf("error.requestId = %q, want req-123", payload.Error.RequestID)
+	}
+	if store.calls != 1 || store.getIdempotencyCalls != 1 {
+		t.Errorf("CreateOrder/GetIdempotencyRecord calls = %d/%d, want 1/1", store.calls, store.getIdempotencyCalls)
 	}
 }
 

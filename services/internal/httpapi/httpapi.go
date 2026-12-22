@@ -200,7 +200,16 @@ func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2
 				return internalErrorResult(reqID, readErr)
 			}
 			if storedRecord.RequestHash != requestHash {
-				return internalErrorResult(reqID, domain.ErrIdempotencyKeyAlreadyUsed)
+				return requestResult{
+					response: errorResponse(
+						http.StatusConflict,
+						"IDEMPOTENCY_CONFLICT",
+						"Idempotency-Key was already used with a different request payload",
+						reqID,
+						nil,
+					),
+					outcome: "idempotency_conflict",
+				}
 			}
 
 			var storedOrder domain.Order

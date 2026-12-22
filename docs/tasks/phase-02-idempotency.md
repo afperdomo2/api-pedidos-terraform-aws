@@ -25,7 +25,7 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 - [x] Implementar hash SHA-256 del body canónico y registro de idempotencia en DynamoDB (`IDEMPOTENCY#<customerId>#<key>` / `META`) con TTL 24 h (`expiresAt`).
 - [x] Transacción única: Order + Items + Idempotency con condición `attribute_not_exists(PK) OR expiresAt < :now`; manejar `TransactionCanceledException` y `ConditionalCheckFailedException`.
 - [x] En replay con mismo hash: devolver status/body guardados y header `Idempotency-Replayed: true`.
-- [ ] En misma key con hash distinto: `409 IDEMPOTENCY_CONFLICT`.
+- [x] En misma key con hash distinto: `409 IDEMPOTENCY_CONFLICT`.
 - [ ] Habilitar TTL (`expiresAt`) en la tabla Terraform.
 - [ ] Pruebas unitarias de validación/idempotency (pueden ampliarse en F8).
 - [ ] Verificar con `curl` bash: crear, repetir, repetir con body distinto, header faltante, body inválido, concurrencia básica (dos requests simultáneos con misma key).
