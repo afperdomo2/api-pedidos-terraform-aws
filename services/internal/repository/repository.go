@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/idempotency"
 )
 
 // TransactWriteItemsAPI es la parte del cliente DynamoDB que usa el repositorio
@@ -77,11 +78,27 @@ type orderItemRecord struct {
 	LineTotalCents int64  `dynamodbav:"lineTotalCents"`
 }
 
+type idempotencyItemRecord struct {
+	PK             string `dynamodbav:"PK"`
+	SK             string `dynamodbav:"SK"`
+	EntityType     string `dynamodbav:"entityType"`
+	CustomerID     string `dynamodbav:"customerId"`
+	IdempotencyKey string `dynamodbav:"idempotencyKey"`
+	RequestHash    string `dynamodbav:"requestHash"`
+	ResponseStatus int    `dynamodbav:"responseStatus"`
+	ResponseBody   string `dynamodbav:"responseBody"`
+	CreatedAt      string `dynamodbav:"createdAt"`
+	ExpiresAt      int64  `dynamodbav:"expiresAt"`
+}
+
 // CreateOrder escribe de forma atómica el pedido (ORDER#<id>/META) y cada item
-// (ORDER#<id>/ITEM#<sku>) con TransactWriteItems.
-func (r *Repository) CreateOrder(ctx context.Context, order domain.Order) error {
+// (ORDER#<id>/ITEM#<sku>), junto con su registro de idempotencia.
+func (r *Repository) CreateOrder(ctx context.Context, order domain.Order, idempotencyRecord idempotency.Record) error {
 	if len(order.Items) == 0 {
 		return fmt.Errorf("order must contain at least one item")
+	}
+	if idempotencyRecord.CustomerID != order.CustomerID {
+		return fmt.Errorf("idempotency record customerId does not match order")
 	}
 
 	tableName := aws.String(r.tableName)
@@ -129,6 +146,26 @@ func (r *Repository) CreateOrder(ctx context.Context, order domain.Order) error 
 			Put: &types.Put{TableName: tableName, Item: itemAV},
 		})
 	}
+
+	idempotencyRecordItem := idempotencyItemRecord{
+		PK:             "IDEMPOTENCY#" + idempotencyRecord.CustomerID + "#" + idempotencyRecord.Key,
+		SK:             "META",
+		EntityType:     "Idempotency",
+		CustomerID:     idempotencyRecord.CustomerID,
+		IdempotencyKey: idempotencyRecord.Key,
+		RequestHash:    idempotencyRecord.RequestHash,
+		ResponseStatus: idempotencyRecord.ResponseStatus,
+		ResponseBody:   idempotencyRecord.ResponseBody,
+		CreatedAt:      idempotencyRecord.CreatedAt,
+		ExpiresAt:      idempotencyRecord.ExpiresAt,
+	}
+	idempotencyAV, err := attributevalue.MarshalMap(idempotencyRecordItem)
+	if err != nil {
+		return fmt.Errorf("marshal idempotency record: %w", err)
+	}
+	transactItems = append(transactItems, types.TransactWriteItem{
+		Put: &types.Put{TableName: tableName, Item: idempotencyAV},
+	})
 
 	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
 		TransactItems: transactItems,

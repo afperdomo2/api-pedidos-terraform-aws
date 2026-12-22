@@ -43,6 +43,7 @@ Alcance: especificación del sistema objetivo final. Cada task de fase indica qu
 ### FR-3 Validación e idempotencia
 - En F1 (solo dev), `Idempotency-Key` no es obligatorio. Desde F2 es obligatorio y debe cumplir `^[A-Za-z0-9_-]{8,128}$`.
 - Ámbito de la clave: por cliente (`customerId`) + clave; almacenada en DynamoDB con `requestHash` (SHA-256 del body canónico), `responseStatus`, `responseBody` y `expiresAt` (TTL 24 h).
+- El body canónico se obtiene después de decodificar y validar el JSON: se normaliza `customerId` quitando espacios al inicio/final; se serializan los campos en el orden `customerId`, `items`, `paymentMethod` y, dentro de cada item, `sku`, `quantity`, `unitPriceCents`, sin espacios insignificantes; se conserva el orden del array `items`. Cambiar el orden de propiedades JSON o los espacios no cambia el hash; cambiar valores o reordenar items sí.
 - Primera petición: crea pedido, items y registro de idempotencia en una sola transacción condicional (`attribute_not_exists(PK) OR expiresAt < :now`).
 - Replay con la misma clave vigente y el mismo hash: devuelve el mismo status y body guardados (sin crear otro pedido); header `Idempotency-Replayed: true`. La creación original devuelve `Idempotency-Replayed: false`.
 - Misma clave con body distinto: `409` con código `IDEMPOTENCY_CONFLICT`.

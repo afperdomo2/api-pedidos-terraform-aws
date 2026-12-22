@@ -15,12 +15,13 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/idempotency"
 	"orders-api/internal/validation"
 )
 
 // OrderStore es la parte del repositorio que usa el handler HTTP.
 type OrderStore interface {
-	CreateOrder(ctx context.Context, order domain.Order) error
+	CreateOrder(ctx context.Context, order domain.Order, idempotencyRecord idempotency.Record) error
 	GetOrder(ctx context.Context, orderID string) (domain.Order, error)
 }
 
@@ -154,6 +155,11 @@ func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2
 		}
 	}
 
+	requestHash, err := idempotency.HashRequest(input)
+	if err != nil {
+		return internalErrorResult(reqID, err)
+	}
+
 	items := make([]domain.OrderItem, len(input.Items))
 	for i, item := range input.Items {
 		items[i] = domain.OrderItem{
@@ -173,12 +179,20 @@ func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2
 		return internalErrorResult(reqID, err)
 	}
 
-	if err := h.store.CreateOrder(ctx, order); err != nil {
+	responseBody, err := json.Marshal(order)
+	if err != nil {
 		return internalErrorResult(reqID, err)
 	}
 
-	responseBody, err := json.Marshal(order)
-	if err != nil {
+	idempotencyRecord := idempotency.NewRecord(
+		order.CustomerID,
+		idempotencyKey,
+		requestHash,
+		http.StatusCreated,
+		responseBody,
+		order.CreatedAt,
+	)
+	if err := h.store.CreateOrder(ctx, order, idempotencyRecord); err != nil {
 		return internalErrorResult(reqID, err)
 	}
 

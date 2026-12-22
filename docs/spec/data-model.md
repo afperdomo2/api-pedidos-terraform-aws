@@ -26,6 +26,7 @@
 
 Notas de claves:
 - `idempotencyKey` permitido: `^[A-Za-z0-9_-]{8,128}$` (evita colisiones con `#` y caracteres problemáticos).
+- `requestHash` es SHA-256 hexadecimal en minúsculas del body canónico definido en FR-3 de `docs/spec/requirements.md`.
 - Los SKUs del pedido no pueden repetirse dentro del mismo pedido (validación en la API); por eso `ITEM#<sku>` es único.
 - Todos los timestamps se guardan como string ISO-8601 UTC; `expiresAt` como número epoch seconds.
 

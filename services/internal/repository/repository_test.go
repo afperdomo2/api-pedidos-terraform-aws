@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/idempotency"
 )
 
 type fakeDynamoClient struct {
@@ -52,15 +53,23 @@ func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
 
 	fake := &fakeDynamoClient{}
 	repo := NewRepository(fake, "orders-dev")
+	idempotencyRecord := idempotency.NewRecord(
+		order.CustomerID,
+		"order-key-0001",
+		"request-hash",
+		201,
+		[]byte(`{"orderId":"original-order"}`),
+		order.CreatedAt,
+	)
 
-	if err := repo.CreateOrder(context.Background(), order); err != nil {
+	if err := repo.CreateOrder(context.Background(), order, idempotencyRecord); err != nil {
 		t.Fatalf("CreateOrder() error = %v", err)
 	}
 	if fake.got == nil {
 		t.Fatal("TransactWriteItems was not called")
 	}
-	if len(fake.got.TransactItems) != 3 {
-		t.Fatalf("len(TransactItems) = %d, want 3", len(fake.got.TransactItems))
+	if len(fake.got.TransactItems) != 4 {
+		t.Fatalf("len(TransactItems) = %d, want 4", len(fake.got.TransactItems))
 	}
 
 	for i, item := range fake.got.TransactItems {
@@ -102,6 +111,25 @@ func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
 	if firstItem.Quantity != 2 || firstItem.UnitPriceCents != 1599 || firstItem.LineTotalCents != 3198 {
 		t.Errorf("first item values = %+v", firstItem)
 	}
+
+	var storedIdempotencyRecord idempotencyItemRecord
+	if err := attributevalue.UnmarshalMap(fake.got.TransactItems[3].Put.Item, &storedIdempotencyRecord); err != nil {
+		t.Fatalf("unmarshal idempotency record: %v", err)
+	}
+	if storedIdempotencyRecord.PK != "IDEMPOTENCY#customer-1#order-key-0001" || storedIdempotencyRecord.SK != "META" {
+		t.Errorf("idempotency keys = %q/%q", storedIdempotencyRecord.PK, storedIdempotencyRecord.SK)
+	}
+	if storedIdempotencyRecord.EntityType != "Idempotency" ||
+		storedIdempotencyRecord.CustomerID != "customer-1" ||
+		storedIdempotencyRecord.IdempotencyKey != "order-key-0001" ||
+		storedIdempotencyRecord.RequestHash != "request-hash" {
+		t.Errorf("idempotency identity/hash = %+v", storedIdempotencyRecord)
+	}
+	if storedIdempotencyRecord.ResponseStatus != 201 ||
+		storedIdempotencyRecord.ResponseBody != `{"orderId":"original-order"}` ||
+		storedIdempotencyRecord.ExpiresAt != idempotencyRecord.ExpiresAt {
+		t.Errorf("idempotency response/expiry = %+v", storedIdempotencyRecord)
+	}
 }
 
 func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
@@ -115,8 +143,9 @@ func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
 
 	fake := &fakeDynamoClient{err: errors.New("dynamo unavailable")}
 	repo := NewRepository(fake, "orders-dev")
+	record := idempotency.NewRecord("customer-1", "order-key-0001", "hash", 201, []byte("{}"), order.CreatedAt)
 
-	if err := repo.CreateOrder(context.Background(), order); err == nil {
+	if err := repo.CreateOrder(context.Background(), order, record); err == nil {
 		t.Fatal("CreateOrder() error = nil, want error")
 	}
 }
@@ -124,9 +153,24 @@ func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
 func TestRepositoryCreateOrderRejectsEmptyItems(t *testing.T) {
 	repo := NewRepository(&fakeDynamoClient{}, "orders-dev")
 
-	err := repo.CreateOrder(context.Background(), domain.Order{OrderID: "order-1"})
+	err := repo.CreateOrder(context.Background(), domain.Order{OrderID: "order-1"}, idempotency.Record{})
 	if err == nil {
 		t.Fatal("CreateOrder() error = nil, want error")
+	}
+}
+
+func TestRepositoryCreateOrderRejectsMismatchedIdempotencyCustomer(t *testing.T) {
+	repo := NewRepository(&fakeDynamoClient{}, "orders-dev")
+	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 1, UnitPriceCents: 100},
+	}, domain.PaymentMethodCardOK, time.Now())
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	record := idempotency.NewRecord("other-customer", "order-key-0001", "hash", 201, []byte("{}"), order.CreatedAt)
+	if err := repo.CreateOrder(context.Background(), order, record); err == nil {
+		t.Fatal("CreateOrder() error = nil, want mismatched customer error")
 	}
 }
 

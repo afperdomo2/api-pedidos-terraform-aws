@@ -15,22 +15,25 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/idempotency"
 	"orders-api/internal/logging"
 	"orders-api/internal/validation"
 )
 
 type fakeStore struct {
-	calls    int
-	created  domain.Order
-	err      error
-	getCalls int
-	getOrder domain.Order
-	getErr   error
+	calls             int
+	created           domain.Order
+	idempotencyRecord idempotency.Record
+	err               error
+	getCalls          int
+	getOrder          domain.Order
+	getErr            error
 }
 
-func (f *fakeStore) CreateOrder(_ context.Context, order domain.Order) error {
+func (f *fakeStore) CreateOrder(_ context.Context, order domain.Order, idempotencyRecord idempotency.Record) error {
 	f.calls++
 	f.created = order
+	f.idempotencyRecord = idempotencyRecord
 	return f.err
 }
 
@@ -79,6 +82,14 @@ func TestHandleCreateOrderSuccess(t *testing.T) {
 	if store.created.CustomerID != "dev-customer-1" || store.created.TotalCents != 3198 {
 		t.Errorf("created order = %+v", store.created)
 	}
+	if store.idempotencyRecord.CustomerID != store.created.CustomerID ||
+		store.idempotencyRecord.Key != "valid_key-123" ||
+		len(store.idempotencyRecord.RequestHash) != 64 {
+		t.Errorf("idempotency record identity/hash = %+v", store.idempotencyRecord)
+	}
+	if store.idempotencyRecord.ResponseStatus != http.StatusCreated {
+		t.Errorf("idempotency responseStatus = %d, want %d", store.idempotencyRecord.ResponseStatus, http.StatusCreated)
+	}
 
 	var got domain.Order
 	if err := json.Unmarshal([]byte(resp.Body), &got); err != nil {
@@ -92,6 +103,9 @@ func TestHandleCreateOrderSuccess(t *testing.T) {
 	}
 	if got.TotalCents != 3198 || got.Items[0].LineTotalCents != 3198 {
 		t.Errorf("response totals = %+v", got)
+	}
+	if store.idempotencyRecord.ResponseBody != resp.Body {
+		t.Errorf("stored responseBody = %q, want API response %q", store.idempotencyRecord.ResponseBody, resp.Body)
 	}
 	if resp.Headers["Content-Type"] != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", resp.Headers["Content-Type"])
