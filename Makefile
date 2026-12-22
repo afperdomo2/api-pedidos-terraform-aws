@@ -21,7 +21,7 @@ HELP_COLOR ?=
 .DEFAULT_GOAL := help
 
 .PHONY: help \
-        build-lambdas clean-build \
+        build-lambdas clean-build test-go \
         tf-fmt tf-fmt-check tf-validate \
         tf-bootstrap tf-bootstrap-tfvars \
         tf-dev-tfvars tf-dev-init tf-dev-init-reconfigure tf-dev-plan tf-dev-apply tf-dev-output tf-dev-destroy \
@@ -60,6 +60,9 @@ build-lambdas: ## Compila las Lambdas (linux/arm64) y genera los zips en build/
 
 clean-build: ## Elimina los artefactos generados en build/
 	rm -rf build
+
+test-go: ## Ejecuta las pruebas unitarias de Go
+	cd services && go test ./...
 
 ##@ Terraform
 

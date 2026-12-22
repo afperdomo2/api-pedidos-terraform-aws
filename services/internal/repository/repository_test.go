@@ -3,9 +3,11 @@ package repository
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -130,6 +132,19 @@ func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
 		storedIdempotencyRecord.ExpiresAt != idempotencyRecord.ExpiresAt {
 		t.Errorf("idempotency response/expiry = %+v", storedIdempotencyRecord)
 	}
+
+	idempotencyPut := fake.got.TransactItems[3].Put
+	if idempotencyPut.ConditionExpression == nil ||
+		*idempotencyPut.ConditionExpression != "attribute_not_exists(PK) OR expiresAt < :now" {
+		t.Errorf("idempotency condition = %v, want attribute_not_exists(PK) OR expiresAt < :now", idempotencyPut.ConditionExpression)
+	}
+	nowValue, ok := idempotencyPut.ExpressionAttributeValues[":now"].(*types.AttributeValueMemberN)
+	if !ok {
+		t.Fatalf("idempotency :now value = %#v, want numeric attribute", idempotencyPut.ExpressionAttributeValues[":now"])
+	}
+	if nowUnix, err := strconv.ParseInt(nowValue.Value, 10, 64); err != nil || nowUnix <= 0 {
+		t.Errorf("idempotency :now value = %q, want Unix seconds", nowValue.Value)
+	}
 }
 
 func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
@@ -147,6 +162,82 @@ func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
 
 	if err := repo.CreateOrder(context.Background(), order, record); err == nil {
 		t.Fatal("CreateOrder() error = nil, want error")
+	}
+}
+
+func TestRepositoryCreateOrderMapsIdempotencyTransactionConditionFailure(t *testing.T) {
+	now := time.Now().UTC()
+	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 1, UnitPriceCents: 100},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	fake := &fakeDynamoClient{
+		err: &types.TransactionCanceledException{
+			CancellationReasons: []types.CancellationReason{
+				{Code: aws.String("None")},
+				{Code: aws.String("None")},
+				{Code: aws.String("ConditionalCheckFailed")},
+			},
+		},
+	}
+	repo := NewRepository(fake, "orders-dev")
+	record := idempotency.NewRecord("customer-1", "order-key-0001", "hash", 201, []byte("{}"), now)
+
+	err = repo.CreateOrder(context.Background(), order, record)
+	if !errors.Is(err, domain.ErrIdempotencyKeyAlreadyUsed) {
+		t.Fatalf("CreateOrder() error = %v, want ErrIdempotencyKeyAlreadyUsed", err)
+	}
+}
+
+func TestRepositoryCreateOrderDoesNotMapOtherTransactionCancellation(t *testing.T) {
+	now := time.Now().UTC()
+	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 1, UnitPriceCents: 100},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	fake := &fakeDynamoClient{
+		err: &types.TransactionCanceledException{
+			CancellationReasons: []types.CancellationReason{
+				{Code: aws.String("TransactionConflict")},
+				{Code: aws.String("None")},
+				{Code: aws.String("None")},
+			},
+		},
+	}
+	repo := NewRepository(fake, "orders-dev")
+	record := idempotency.NewRecord("customer-1", "order-key-0001", "hash", 201, []byte("{}"), now)
+
+	err = repo.CreateOrder(context.Background(), order, record)
+	if err == nil {
+		t.Fatal("CreateOrder() error = nil, want transaction error")
+	}
+	if errors.Is(err, domain.ErrIdempotencyKeyAlreadyUsed) {
+		t.Fatalf("CreateOrder() error = %v, must not map unrelated transaction cancellation", err)
+	}
+}
+
+func TestRepositoryCreateOrderMapsConditionalCheckFailedException(t *testing.T) {
+	now := time.Now().UTC()
+	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 1, UnitPriceCents: 100},
+	}, domain.PaymentMethodCardOK, now)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	fake := &fakeDynamoClient{err: &types.ConditionalCheckFailedException{}}
+	repo := NewRepository(fake, "orders-dev")
+	record := idempotency.NewRecord("customer-1", "order-key-0001", "hash", 201, []byte("{}"), now)
+
+	err = repo.CreateOrder(context.Background(), order, record)
+	if !errors.Is(err, domain.ErrIdempotencyKeyAlreadyUsed) {
+		t.Fatalf("CreateOrder() error = %v, want ErrIdempotencyKeyAlreadyUsed", err)
 	}
 }
 

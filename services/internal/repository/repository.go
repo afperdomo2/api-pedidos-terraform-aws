@@ -3,7 +3,9 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -163,18 +165,42 @@ func (r *Repository) CreateOrder(ctx context.Context, order domain.Order, idempo
 	if err != nil {
 		return fmt.Errorf("marshal idempotency record: %w", err)
 	}
+	idempotencyItemIndex := len(transactItems)
 	transactItems = append(transactItems, types.TransactWriteItem{
-		Put: &types.Put{TableName: tableName, Item: idempotencyAV},
+		Put: &types.Put{
+			TableName:           tableName,
+			Item:                idempotencyAV,
+			ConditionExpression: aws.String("attribute_not_exists(PK) OR expiresAt < :now"),
+			ExpressionAttributeValues: map[string]types.AttributeValue{
+				":now": &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().UTC().Unix(), 10)},
+			},
+		},
 	})
 
 	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
 		TransactItems: transactItems,
 	})
 	if err != nil {
+		if isIdempotencyConditionFailure(err, idempotencyItemIndex) {
+			return fmt.Errorf("create order: %w", domain.ErrIdempotencyKeyAlreadyUsed)
+		}
 		return fmt.Errorf("transact write order: %w", err)
 	}
 
 	return nil
+}
+
+func isIdempotencyConditionFailure(err error, itemIndex int) bool {
+	var transactionCanceled *types.TransactionCanceledException
+	if errors.As(err, &transactionCanceled) {
+		if itemIndex >= len(transactionCanceled.CancellationReasons) {
+			return false
+		}
+		return aws.ToString(transactionCanceled.CancellationReasons[itemIndex].Code) == "ConditionalCheckFailed"
+	}
+
+	var conditionalCheckFailed *types.ConditionalCheckFailedException
+	return errors.As(err, &conditionalCheckFailed)
 }
 
 // GetOrder consulta por PK ORDER#<orderId> y reconstruye el pedido con sus
