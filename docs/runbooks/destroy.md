@@ -1,7 +1,7 @@
 # Runbook — Destruir recursos (terraform destroy)
 
 > Regla de `AGENTS.md`: el agente no ejecuta comandos de Terraform; este runbook es para que el usuario ejecute los comandos.
-> Estado actual: recursos de Fase 0 desplegados; `orders-dev` está declarado en Terraform, pero todavía no aplicado.
+> Estado actual: recursos de Fase 0 desplegados; `orders-dev` y `orders-api-dev` están declarados en Terraform, pero todavía no aplicados.
 
 ## 1. Orden de destrucción
 

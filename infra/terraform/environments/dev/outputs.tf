@@ -22,3 +22,18 @@ output "orders_table_arn" {
   description = "ARN de la tabla DynamoDB single-table de pedidos."
   value       = module.orders_table.table_arn
 }
+
+output "orders_api_function_name" {
+  description = "Nombre de la función Lambda de la API de pedidos."
+  value       = module.orders_api.function_name
+}
+
+output "orders_api_function_arn" {
+  description = "ARN de la función Lambda de la API de pedidos."
+  value       = module.orders_api.function_arn
+}
+
+output "orders_api_log_group_name" {
+  description = "Nombre del log group de la función Lambda de pedidos."
+  value       = module.orders_api.log_group_name
+}

@@ -4,7 +4,7 @@ Root module de la aplicación para el entorno de desarrollo.
 
 ## Estado actual
 
-La tabla DynamoDB single-table `orders-dev` está declarada mediante el módulo `modules/dynamodb` (Fase 1, punto 8). Todavía no se ha aplicado; la Lambda, el rol IAM y el HTTP API se agregarán en los puntos siguientes.
+La tabla DynamoDB single-table `orders-dev` (punto 8) y la Lambda `orders-api-dev` con su rol IAM y log group (punto 9) están declarados mediante módulos reutilizables. Todavía no se han aplicado en AWS; el HTTP API se agregará en el siguiente punto.
 
 Configuración declarada para la tabla:
 
@@ -12,6 +12,29 @@ Configuración declarada para la tabla:
 - Cifrado en reposo activado con clave administrada por AWS; no se configura una CMK.
 - Protección contra borrado desactivada para el entorno de práctica.
 - Streams, TTL y PITR deshabilitados en Fase 1.
+
+Configuración declarada para la Lambda:
+
+- Runtime `provided.al2023`, arquitectura `arm64` y handler `bootstrap`.
+- ZIP esperado en `build/orders-api.zip`; se genera con `make build-lambdas` antes del plan/apply.
+- Variables de entorno `TABLE_NAME=orders-dev` y `ENVIRONMENT=dev`.
+- Log group `/aws/lambda/orders-api-dev` con retención de 7 días.
+- Rol de ejecución propio; trust policy para Lambda y permisos mínimos para DynamoDB y el log group.
+
+Flujo IAM de la función:
+
+```text
+Lambda orders-api-dev
+    │ asume
+    ▼
+Rol orders-api-dev
+    ├─ Trust policy: lambda.amazonaws.com → sts:AssumeRole
+    └─ Permissions policy:
+         ├─ DynamoDB GetItem / PutItem / Query → tabla orders-dev
+         └─ Logs CreateLogStream / PutLogEvents → log group propio
+```
+
+El ARN del log group se calcula en `locals.tf` usando la región, cuenta y nombre de función. Así, la policy del rol no depende del módulo Lambda que a su vez necesita ese rol, evitando una dependencia circular.
 
 ## Backend remoto
 
@@ -30,7 +53,7 @@ make tf-dev-tfvars
 
 Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real si todavía no existe el archivo local.
 
-La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn` estarán disponibles tras el `apply`.
+La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con `orders_api_function_name`, `orders_api_function_arn` y `orders_api_log_group_name`, estarán disponibles tras el `apply`.
 
 ## Uso (lo ejecuta el usuario)
 
