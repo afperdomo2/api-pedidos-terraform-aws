@@ -41,12 +41,12 @@ Alcance: especificación del sistema objetivo final. Cada task de fase indica qu
 - Antes de F6 (dev): sin auth y sin verificación de ownership; `customerId` no se valida contra token.
 
 ### FR-3 Validación e idempotencia
-- A partir de F2, `Idempotency-Key` es obligatorio (header no vacío, 8..128 caracteres).
+- En F1 (solo dev), `Idempotency-Key` no es obligatorio. Desde F2 es obligatorio y debe cumplir `^[A-Za-z0-9_-]{8,128}$`.
 - Ámbito de la clave: por cliente (`customerId`) + clave; almacenada en DynamoDB con `requestHash` (SHA-256 del body canónico), `responseStatus`, `responseBody` y `expiresAt` (TTL 24 h).
 - Primera petición: crea pedido, items y registro de idempotencia en una sola transacción condicional (`attribute_not_exists(PK) OR expiresAt < :now`).
-- Replay con misma clave y mismo hash: devuelve el mismo status y body guardados (sin crear otro pedido); header `Idempotency-Replayed: true`.
+- Replay con la misma clave vigente y el mismo hash: devuelve el mismo status y body guardados (sin crear otro pedido); header `Idempotency-Replayed: true`. La creación original devuelve `Idempotency-Replayed: false`.
 - Misma clave con body distinto: `409` con código `IDEMPOTENCY_CONFLICT`.
-- Validaciones fallidas: `400` con código `VALIDATION_ERROR` y detalle; no crean pedido.
+- Clave faltante desde F2: `400 IDEMPOTENCY_KEY_REQUIRED`. Clave con formato inválido u otra validación fallida: `400 VALIDATION_ERROR` con detalle; no se crea pedido.
 - TTL es limpieza asíncrona; la condición de expiración explícita en la transacción es la que garantiza semántica correcta.
 
 ### FR-4 Eventos y auditoría

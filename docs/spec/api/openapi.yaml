@@ -10,8 +10,8 @@ info:
     Contrato efectivo por fase (solo dev):
     - F1: API pública (sin JWT); POST /orders requiere `customerId` en el body y NO exige
       `Idempotency-Key`; GET /orders/{orderId} no verifica ownership.
-    - F2–F5: sigue pública y con `customerId` en el body; `Idempotency-Key` pasa a ser
-      obligatorio (replay/409 disponibles).
+    - F2–F5: sigue pública y con `customerId` en el body; `Idempotency-Key` es obligatorio
+      y se aplican replay de la respuesta original y `409 IDEMPOTENCY_CONFLICT`.
     - F6+: contrato objetivo de este documento: JWT obligatorio, `customerId` sale del
       claim `sub`, se elimina del body y GET verifica ownership.
     Ver docs/spec/requirements.md, docs/spec/api/examples.md y las tasks de cada fase.
@@ -40,6 +40,7 @@ x-dev-transition:
       create-order:
         body-extra-required: [customerId]
         idempotency-key: not-required
+        idempotency: unavailable
       get-order:
         auth: none
         ownership-check: false
@@ -49,6 +50,12 @@ x-dev-transition:
       create-order:
         body-extra-required: [customerId]
         idempotency-key: required
+        idempotency:
+          key-pattern: '^[A-Za-z0-9_-]{8,128}$'
+          scope: customerId-and-key
+          ttl-hours: 24
+          replay: same-key-and-request-hash-returns-stored-status-and-body
+          conflict: 409 IDEMPOTENCY_CONFLICT
       get-order:
         auth: none
         ownership-check: false
@@ -72,6 +79,11 @@ paths:
         ademas de los campos del esquema; NO se exige `Idempotency-Key`; no hay replay
         idempotente ni 409 por conflicto (entran en F2).
 
+        Contrato efectivo F2–F5 (solo dev): sigue sin JWT y requiere `customerId` en el body.
+        `Idempotency-Key` es obligatorio y debe cumplir `^[A-Za-z0-9_-]{8,128}$`.
+        Repetir la misma clave con el mismo payload devuelve la respuesta original;
+        reutilizarla con otro payload devuelve `409 IDEMPOTENCY_CONFLICT`.
+
         Contrato objetivo F6+:
         Crea un pedido en estado PENDING con sus items de forma atómica.
         A partir de F3 escribe también el evento OrderCreated en outbox dentro de la misma transacción.
@@ -81,7 +93,7 @@ paths:
         - name: Idempotency-Key
           in: header
           required: true
-          description: Clave de idempotencia por cliente (8..128 caracteres alfanuméricos, guion o guion bajo). Obligatoria en el contrato objetivo F6+ y desde F2; en F1 (solo dev) no se exige.
+          description: Clave por cliente. Obligatoria desde F2 y en el contrato objetivo F6+; no se exige en el contrato transitorio F1 de dev.
           schema:
             type: string
             minLength: 8
@@ -162,6 +174,15 @@ paths:
                       code: IDEMPOTENCY_KEY_REQUIRED
                       message: "Idempotency-Key header is required"
                       requestId: req-124
+                invalidKey:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: "Idempotency-Key must match ^[A-Za-z0-9_-]{8,128}$"
+                      requestId: req-127
+                      details:
+                        - field: Idempotency-Key
+                          message: "must match ^[A-Za-z0-9_-]{8,128}$"
         '401':
           description: Token ausente o inválido (respuesta generada por API Gateway JWT authorizer en F6+)
           content:

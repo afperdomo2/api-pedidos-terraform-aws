@@ -20,7 +20,7 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 
 ## Tareas atómicas
 
-- [ ] Spec-first: confirmar en `openapi.yaml` y `requirements.md` que `Idempotency-Key` es obligatorio desde F2; actualizar notas de transición.
+- [x] Spec-first: confirmar en `openapi.yaml` y `requirements.md` que `Idempotency-Key` es obligatorio desde F2; actualizar notas de transición.
 - [ ] Validar header `Idempotency-Key` (`^[A-Za-z0-9_-]{8,128}$`), `customerId` no vacío, items 1..20, SKU único por pedido, quantity 1..100, unitPriceCents entero en rango, paymentMethod en enum, sin campos desconocidos.
 - [ ] Implementar hash SHA-256 del body canónico y registro de idempotencia en DynamoDB (`IDEMPOTENCY#<customerId>#<key>` / `META`) con TTL 24 h (`expiresAt`).
 - [ ] Transacción única: Order + Items + Idempotency con condición `attribute_not_exists(PK) OR expiresAt < :now`; manejar `TransactionCanceledException` y `ConditionalCheckFailedException`.
