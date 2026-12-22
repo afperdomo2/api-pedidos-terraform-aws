@@ -17,11 +17,14 @@ import (
 )
 
 type fakeDynamoClient struct {
-	got         *dynamodb.TransactWriteItemsInput
-	err         error
-	queryGot    *dynamodb.QueryInput
-	queryOutput *dynamodb.QueryOutput
-	queryErr    error
+	got           *dynamodb.TransactWriteItemsInput
+	err           error
+	queryGot      *dynamodb.QueryInput
+	queryOutput   *dynamodb.QueryOutput
+	queryErr      error
+	getItemGot    *dynamodb.GetItemInput
+	getItemOutput *dynamodb.GetItemOutput
+	getItemErr    error
 }
 
 func (f *fakeDynamoClient) TransactWriteItems(_ context.Context, params *dynamodb.TransactWriteItemsInput, _ ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error) {
@@ -41,6 +44,17 @@ func (f *fakeDynamoClient) Query(_ context.Context, params *dynamodb.QueryInput,
 		return &dynamodb.QueryOutput{}, nil
 	}
 	return f.queryOutput, nil
+}
+
+func (f *fakeDynamoClient) GetItem(_ context.Context, params *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+	f.getItemGot = params
+	if f.getItemErr != nil {
+		return nil, f.getItemErr
+	}
+	if f.getItemOutput == nil {
+		return &dynamodb.GetItemOutput{}, nil
+	}
+	return f.getItemOutput, nil
 }
 
 func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
@@ -262,6 +276,79 @@ func TestRepositoryCreateOrderRejectsMismatchedIdempotencyCustomer(t *testing.T)
 	record := idempotency.NewRecord("other-customer", "order-key-0001", "hash", 201, []byte("{}"), order.CreatedAt)
 	if err := repo.CreateOrder(context.Background(), order, record); err == nil {
 		t.Fatal("CreateOrder() error = nil, want mismatched customer error")
+	}
+}
+
+func TestRepositoryGetIdempotencyRecord(t *testing.T) {
+	record := idempotencyItemRecord{
+		PK:             "IDEMPOTENCY#customer-1#order-key-0001",
+		SK:             "META",
+		EntityType:     "Idempotency",
+		CustomerID:     "customer-1",
+		IdempotencyKey: "order-key-0001",
+		RequestHash:    "request-hash",
+		ResponseStatus: 201,
+		ResponseBody:   `{"orderId":"order-1"}`,
+		CreatedAt:      "2026-12-19T20:00:00Z",
+		ExpiresAt:      1797710400,
+	}
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		t.Fatalf("marshal idempotency record: %v", err)
+	}
+
+	fake := &fakeDynamoClient{
+		getItemOutput: &dynamodb.GetItemOutput{Item: item},
+	}
+	repo := NewRepository(fake, "orders-dev")
+
+	got, err := repo.GetIdempotencyRecord(context.Background(), "customer-1", "order-key-0001")
+	if err != nil {
+		t.Fatalf("GetIdempotencyRecord() error = %v", err)
+	}
+	if fake.getItemGot == nil {
+		t.Fatal("GetItem was not called")
+	}
+	if fake.getItemGot.TableName == nil || *fake.getItemGot.TableName != "orders-dev" {
+		t.Errorf("GetItem.TableName = %v, want orders-dev", fake.getItemGot.TableName)
+	}
+	if fake.getItemGot.ConsistentRead == nil || !*fake.getItemGot.ConsistentRead {
+		t.Error("GetItem.ConsistentRead = false, want true")
+	}
+	pk, ok := fake.getItemGot.Key["PK"].(*types.AttributeValueMemberS)
+	if !ok || pk.Value != record.PK {
+		t.Errorf("GetItem PK = %#v, want %q", fake.getItemGot.Key["PK"], record.PK)
+	}
+	sk, ok := fake.getItemGot.Key["SK"].(*types.AttributeValueMemberS)
+	if !ok || sk.Value != record.SK {
+		t.Errorf("GetItem SK = %#v, want %q", fake.getItemGot.Key["SK"], record.SK)
+	}
+	if got.CustomerID != record.CustomerID ||
+		got.Key != record.IdempotencyKey ||
+		got.RequestHash != record.RequestHash ||
+		got.ResponseStatus != record.ResponseStatus ||
+		got.ResponseBody != record.ResponseBody ||
+		got.CreatedAt != record.CreatedAt ||
+		got.ExpiresAt != record.ExpiresAt {
+		t.Errorf("GetIdempotencyRecord() = %+v, want record fields from DynamoDB", got)
+	}
+}
+
+func TestRepositoryGetIdempotencyRecordNotFound(t *testing.T) {
+	repo := NewRepository(&fakeDynamoClient{}, "orders-dev")
+
+	_, err := repo.GetIdempotencyRecord(context.Background(), "customer-1", "missing-key")
+	if !errors.Is(err, domain.ErrIdempotencyRecordNotFound) {
+		t.Fatalf("GetIdempotencyRecord() error = %v, want ErrIdempotencyRecordNotFound", err)
+	}
+}
+
+func TestRepositoryGetIdempotencyRecordPropagatesDynamoError(t *testing.T) {
+	fake := &fakeDynamoClient{getItemErr: errors.New("dynamo unavailable")}
+	repo := NewRepository(fake, "orders-dev")
+
+	if _, err := repo.GetIdempotencyRecord(context.Background(), "customer-1", "order-key-0001"); err == nil {
+		t.Fatal("GetIdempotencyRecord() error = nil, want DynamoDB error")
 	}
 }
 

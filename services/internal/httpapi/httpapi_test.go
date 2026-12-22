@@ -21,13 +21,16 @@ import (
 )
 
 type fakeStore struct {
-	calls             int
-	created           domain.Order
-	idempotencyRecord idempotency.Record
-	err               error
-	getCalls          int
-	getOrder          domain.Order
-	getErr            error
+	calls                   int
+	created                 domain.Order
+	idempotencyRecord       idempotency.Record
+	err                     error
+	getIdempotencyCalls     int
+	storedIdempotencyRecord idempotency.Record
+	getIdempotencyErr       error
+	getCalls                int
+	getOrder                domain.Order
+	getErr                  error
 }
 
 func (f *fakeStore) CreateOrder(_ context.Context, order domain.Order, idempotencyRecord idempotency.Record) error {
@@ -35,6 +38,11 @@ func (f *fakeStore) CreateOrder(_ context.Context, order domain.Order, idempoten
 	f.created = order
 	f.idempotencyRecord = idempotencyRecord
 	return f.err
+}
+
+func (f *fakeStore) GetIdempotencyRecord(_ context.Context, _, _ string) (idempotency.Record, error) {
+	f.getIdempotencyCalls++
+	return f.storedIdempotencyRecord, f.getIdempotencyErr
 }
 
 func (f *fakeStore) GetOrder(_ context.Context, _ string) (domain.Order, error) {
@@ -109,6 +117,61 @@ func TestHandleCreateOrderSuccess(t *testing.T) {
 	}
 	if resp.Headers["Content-Type"] != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", resp.Headers["Content-Type"])
+	}
+	if resp.Headers["Idempotency-Replayed"] != "false" {
+		t.Errorf("Idempotency-Replayed = %q, want false", resp.Headers["Idempotency-Replayed"])
+	}
+}
+
+func TestHandleCreateOrderReplayReturnsStoredResponse(t *testing.T) {
+	body := `{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":2,"unitPriceCents":1599}],"paymentMethod":"card_ok"}`
+	var input validation.CreateOrderRequest
+	if err := json.Unmarshal([]byte(body), &input); err != nil {
+		t.Fatalf("unmarshal request: %v", err)
+	}
+	requestHash, err := idempotency.HashRequest(input)
+	if err != nil {
+		t.Fatalf("HashRequest() error = %v", err)
+	}
+
+	storedOrder, err := domain.NewOrder("dev-customer-1", []domain.OrderItem{
+		{SKU: "SKU-001", Quantity: 2, UnitPriceCents: 1599},
+	}, domain.PaymentMethodCardOK, time.Date(2026, 12, 19, 19, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+	storedBody, err := json.Marshal(storedOrder)
+	if err != nil {
+		t.Fatalf("marshal stored order: %v", err)
+	}
+
+	store := &fakeStore{
+		err: domain.ErrIdempotencyKeyAlreadyUsed,
+		storedIdempotencyRecord: idempotency.Record{
+			CustomerID:     "dev-customer-1",
+			Key:            "valid_key-123",
+			RequestHash:    requestHash,
+			ResponseStatus: http.StatusCreated,
+			ResponseBody:   string(storedBody),
+		},
+	}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), postOrdersRequest(body))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("StatusCode = %d, want 201; body=%s", resp.StatusCode, resp.Body)
+	}
+	if resp.Body != string(storedBody) {
+		t.Errorf("response body = %q, want stored body %q", resp.Body, storedBody)
+	}
+	if resp.Headers["Idempotency-Replayed"] != "true" {
+		t.Errorf("Idempotency-Replayed = %q, want true", resp.Headers["Idempotency-Replayed"])
+	}
+	if store.calls != 1 || store.getIdempotencyCalls != 1 {
+		t.Errorf("CreateOrder/GetIdempotencyRecord calls = %d/%d, want 1/1", store.calls, store.getIdempotencyCalls)
 	}
 }
 
@@ -240,6 +303,53 @@ func TestHandleCreateOrderStoreError(t *testing.T) {
 	}
 	if store.calls != 1 {
 		t.Fatalf("store.calls = %d, want 1", store.calls)
+	}
+}
+
+func TestHandleCreateOrderReplayReadErrorReturnsInternalError(t *testing.T) {
+	store := &fakeStore{
+		err:               domain.ErrIdempotencyKeyAlreadyUsed,
+		getIdempotencyErr: errors.New("dynamo unavailable"),
+	}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), postOrdersRequest(`{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("StatusCode = %d, want 500", resp.StatusCode)
+	}
+	if store.getIdempotencyCalls != 1 {
+		t.Fatalf("GetIdempotencyRecord calls = %d, want 1", store.getIdempotencyCalls)
+	}
+	if resp.Headers["Idempotency-Replayed"] != "" {
+		t.Errorf("Idempotency-Replayed = %q, want no replay header", resp.Headers["Idempotency-Replayed"])
+	}
+}
+
+func TestHandleCreateOrderDifferentHashIsNotReplayed(t *testing.T) {
+	store := &fakeStore{
+		err: domain.ErrIdempotencyKeyAlreadyUsed,
+		storedIdempotencyRecord: idempotency.Record{
+			CustomerID:     "dev-customer-1",
+			Key:            "valid_key-123",
+			RequestHash:    "different-hash",
+			ResponseStatus: http.StatusCreated,
+			ResponseBody:   `{"orderId":"stored-order"}`,
+		},
+	}
+	h := newTestHandler(store)
+
+	resp, err := h.Handle(context.Background(), postOrdersRequest(`{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`))
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("StatusCode = %d, want 500 until conflict handling is implemented", resp.StatusCode)
+	}
+	if resp.Headers["Idempotency-Replayed"] != "" {
+		t.Errorf("Idempotency-Replayed = %q, want no replay header", resp.Headers["Idempotency-Replayed"])
 	}
 }
 

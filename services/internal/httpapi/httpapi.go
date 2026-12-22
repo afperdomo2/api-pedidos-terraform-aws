@@ -22,6 +22,7 @@ import (
 // OrderStore es la parte del repositorio que usa el handler HTTP.
 type OrderStore interface {
 	CreateOrder(ctx context.Context, order domain.Order, idempotencyRecord idempotency.Record) error
+	GetIdempotencyRecord(ctx context.Context, customerID, key string) (idempotency.Record, error)
 	GetOrder(ctx context.Context, orderID string) (domain.Order, error)
 }
 
@@ -193,11 +194,38 @@ func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2
 		order.CreatedAt,
 	)
 	if err := h.store.CreateOrder(ctx, order, idempotencyRecord); err != nil {
+		if errors.Is(err, domain.ErrIdempotencyKeyAlreadyUsed) {
+			storedRecord, readErr := h.store.GetIdempotencyRecord(ctx, order.CustomerID, idempotencyKey)
+			if readErr != nil {
+				return internalErrorResult(reqID, readErr)
+			}
+			if storedRecord.RequestHash != requestHash {
+				return internalErrorResult(reqID, domain.ErrIdempotencyKeyAlreadyUsed)
+			}
+
+			var storedOrder domain.Order
+			if err := json.Unmarshal([]byte(storedRecord.ResponseBody), &storedOrder); err != nil {
+				return internalErrorResult(reqID, err)
+			}
+			if storedOrder.OrderID == "" || storedRecord.ResponseStatus < http.StatusOK || storedRecord.ResponseStatus > 599 {
+				return internalErrorResult(reqID, errors.New("stored idempotency response is invalid"))
+			}
+
+			response := jsonResponse(storedRecord.ResponseStatus, []byte(storedRecord.ResponseBody))
+			response.Headers["Idempotency-Replayed"] = "true"
+			return requestResult{
+				response: response,
+				outcome:  "replayed",
+				orderID:  storedOrder.OrderID,
+			}
+		}
 		return internalErrorResult(reqID, err)
 	}
 
+	response := jsonResponse(http.StatusCreated, responseBody)
+	response.Headers["Idempotency-Replayed"] = "false"
 	return requestResult{
-		response: jsonResponse(http.StatusCreated, responseBody),
+		response: response,
 		outcome:  "created",
 		orderID:  order.OrderID,
 	}

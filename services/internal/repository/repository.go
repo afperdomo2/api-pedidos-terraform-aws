@@ -29,10 +29,16 @@ type QueryAPI interface {
 	Query(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
 }
 
+// GetItemAPI es la parte del cliente DynamoDB que usa el repositorio para leer.
+type GetItemAPI interface {
+	GetItem(ctx context.Context, params *dynamodb.GetItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+}
+
 // DynamoDBAPI agrupa las operaciones de DynamoDB usadas por el repositorio.
 type DynamoDBAPI interface {
 	TransactWriteItemsAPI
 	QueryAPI
+	GetItemAPI
 }
 
 // Repository es el repositorio de pedidos sobre DynamoDB.
@@ -201,6 +207,42 @@ func isIdempotencyConditionFailure(err error, itemIndex int) bool {
 
 	var conditionalCheckFailed *types.ConditionalCheckFailedException
 	return errors.As(err, &conditionalCheckFailed)
+}
+
+// GetIdempotencyRecord lee el resultado original asociado a un cliente y una clave.
+func (r *Repository) GetIdempotencyRecord(ctx context.Context, customerID, key string) (idempotency.Record, error) {
+	output, err := r.client.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: "IDEMPOTENCY#" + customerID + "#" + key},
+			"SK": &types.AttributeValueMemberS{Value: "META"},
+		},
+		ConsistentRead: aws.Bool(true),
+	})
+	if err != nil {
+		return idempotency.Record{}, fmt.Errorf("get idempotency record: %w", err)
+	}
+	if len(output.Item) == 0 {
+		return idempotency.Record{}, domain.ErrIdempotencyRecordNotFound
+	}
+
+	var item idempotencyItemRecord
+	if err := attributevalue.UnmarshalMap(output.Item, &item); err != nil {
+		return idempotency.Record{}, fmt.Errorf("unmarshal idempotency record: %w", err)
+	}
+	if item.EntityType != "Idempotency" || item.CustomerID != customerID || item.IdempotencyKey != key {
+		return idempotency.Record{}, fmt.Errorf("idempotency record identity does not match lookup key")
+	}
+
+	return idempotency.Record{
+		CustomerID:     item.CustomerID,
+		Key:            item.IdempotencyKey,
+		RequestHash:    item.RequestHash,
+		ResponseStatus: item.ResponseStatus,
+		ResponseBody:   item.ResponseBody,
+		CreatedAt:      item.CreatedAt,
+		ExpiresAt:      item.ExpiresAt,
+	}, nil
 }
 
 // GetOrder consulta por PK ORDER#<orderId> y reconstruye el pedido con sus
