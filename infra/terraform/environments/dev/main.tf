@@ -43,3 +43,17 @@ module "orders_api" {
   log_retention_days = 7
   tags               = local.common_tags
 }
+
+# HTTP API público en F1; cada ruta usa orders-api-dev y tiene permiso de invocación acotado.
+module "orders_http_api" {
+  source = "../../modules/http-api"
+
+  name                 = local.orders_api_function_name
+  stage_name           = var.environment
+  lambda_function_arn  = module.orders_api.function_arn
+  lambda_invoke_arn    = module.orders_api.invoke_arn
+  routes               = toset(["POST /orders", "GET /orders/{orderId}"])
+  throttle_rate_limit  = 10
+  throttle_burst_limit = 20
+  tags                 = local.common_tags
+}

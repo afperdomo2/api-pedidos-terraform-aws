@@ -34,7 +34,7 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 - [x] Crear módulos Terraform `dynamodb`, `lambda` (incluye rol IAM y log group), `http-api` reutilizables (con variables y outputs).
 - [x] Tabla `orders-dev`: on-demand, PK/SK, SSE AWS-owned, `deletion_protection = false`; Streams y TTL deshabilitados hasta F2/F3.
 - [x] Lambda `orders-api-dev`: runtime `provided.al2023`, `architectures = ["arm64"]`, handler `bootstrap`, log group propio retención 7 días; rol IAM propio con DynamoDB `PutItem`/`GetItem`/`Query` sobre la tabla y logs solo a su log group.
-- [ ] HTTP API con integración `AWS_PROXY` payload 2.0, rutas `POST /orders` y `GET /orders/{id}`, stage `dev` con `auto_deploy` y throttling base (ej. rate 10 rps / burst 20); `aws_lambda_permission` acotado.
+- [x] Declarar HTTP API con integración `AWS_PROXY` payload 2.0, rutas públicas `POST /orders` y `GET /orders/{orderId}`, stage `dev` con `auto_deploy`, throttling rate 10 rps / burst 20 y `aws_lambda_permission` acotado.
 - [ ] `terraform fmt/validate/plan/apply` (con confirmación); construir antes de plan.
 - [ ] Verificar flujo con `curl` bash y documentar evidencia; actualizar `STATE.md` y tag `phase-01`.
 
@@ -69,7 +69,7 @@ terraform -chdir=infra/terraform/environments/dev fmt -check -recursive
 terraform -chdir=infra/terraform/environments/dev validate
 terraform -chdir=infra/terraform/environments/dev plan
 
-export BASE_URL="<api-url-dev>"
+export BASE_URL="$(terraform -chdir=infra/terraform/environments/dev output -raw orders_http_api_stage_invoke_url)"
 
 # Crear pedido (dev: customerId en body)
 curl -sS -i -X POST "${BASE_URL}/orders" \
@@ -114,6 +114,8 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 - **Punto 8 (tabla DynamoDB, 2026-12-21):** instanciado `modules/dynamodb` en `infra/terraform/environments/dev/main.tf` para crear `orders-dev` con capacidad on-demand, claves string `PK`/`SK`, cifrado en reposo con clave administrada por AWS, protección contra borrado desactivada y Streams, TTL y PITR deshabilitados. Se agregaron outputs `orders_table_name` y `orders_table_arn` y se actualizó el README de `dev`. Pendiente ejecutar Terraform; la tabla está declarada pero todavía no aplicada en AWS. Continuar desde el punto 9 (Lambda, rol IAM y log group).
 
 - **Punto 9 (Lambda y rol IAM, 2026-12-21; módulo consolidado):** instanciado `modules/lambda` en `environments/dev`. Se declara `orders-api-dev` (`provided.al2023`, ARM64, `bootstrap`) con `TABLE_NAME=orders-dev`, `ENVIRONMENT=dev` y log group con retención de 7 días. El módulo crea un rol propio, con trust policy para `lambda.amazonaws.com` y permisos DynamoDB `GetItem`/`PutItem`/`Query` solo sobre `orders-dev`, además de permisos de logs solo sobre su log group. El ARN del log group se referencia directamente dentro del módulo, eliminando el cálculo en `locals.tf` y el enlace entre dos módulos. Outputs y README de `dev` actualizados. La infraestructura sigue declarada pero no aplicada; continuar desde el punto 10 (HTTP API).
+
+- **Punto 10 (HTTP API, 2026-12-21):** instanciado `modules/http-api` en `environments/dev`. Se declara un HTTP API con integración `AWS_PROXY`/payload `2.0`, rutas públicas `POST /orders` y `GET /orders/{orderId}`, stage `dev` con auto deploy y throttling de 10 rps / burst 20. `aws_lambda_permission` restringe la invocación a cada método/ruta del API; el parámetro `{orderId}` se transforma en wildcard en el `source_arn`. Se exponen el ID, endpoint base, stage y URL de invocación en los outputs de `dev`. No se aplicó en AWS; continuar desde el punto 11 (fmt/validate/plan/apply).
 
 - Fecha:
 - Recursos creados / ARNs:

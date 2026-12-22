@@ -2,7 +2,7 @@
 
 Crea un API Gateway HTTP API que envía sus rutas a una función Lambda mediante integración proxy. Todas las rutas declaradas en `routes` comparten la misma integración Lambda.
 
-El módulo todavía no está conectado al root module `dev`; esa integración corresponde al punto 10 de la Fase 1.
+El módulo está conectado al root module `dev` para exponer la API de pedidos en el stage `dev`. En F1 las rutas son públicas; el JWT authorizer se incorporará en F6.
 
 ## Recursos
 

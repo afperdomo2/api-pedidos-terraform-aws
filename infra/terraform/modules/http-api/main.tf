@@ -18,9 +18,10 @@ resource "aws_apigatewayv2_integration" "main" {
 resource "aws_apigatewayv2_route" "main" {
   for_each = var.routes
 
-  api_id    = aws_apigatewayv2_api.main.id
-  route_key = each.value
-  target    = "integrations/${aws_apigatewayv2_integration.main.id}"
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = each.value
+  authorization_type = "NONE"
+  target             = "integrations/${aws_apigatewayv2_integration.main.id}"
 }
 
 # Stage con despliegue automático y límites de throttling base.
@@ -43,10 +44,15 @@ resource "aws_lambda_permission" "main" {
   action        = "lambda:InvokeFunction"
   function_name = var.lambda_function_arn
   principal     = "apigateway.amazonaws.com"
-  source_arn = join("/", [
+  source_arn = format(
+    "%s/%s/%s/%s",
     aws_apigatewayv2_api.main.execution_arn,
     var.stage_name,
     split(" ", each.value)[0],
-    regexreplace(trimprefix(split(" ", each.value)[1], "/"), "\\{[^}]+\\}", "*")
-  ])
+    replace(
+      trimprefix(split(" ", each.value)[1], "/"),
+      "/\\{[^}]+\\}/",
+      "*"
+    )
+  )
 }

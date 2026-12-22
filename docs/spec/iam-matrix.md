@@ -57,7 +57,7 @@ Notas:
 
 | Recurso | Quién | Acción permitida | Condición / alcance | Fase |
 |---|---|---|---|---|
-| Lambda `orders-api-dev` | API Gateway | `lambda:InvokeFunction` | `principal = apigateway.amazonaws.com`; `source_arn` acotado a la API/stage/rutas (formato exacto de `source_arn` se verifica al implementar) | F1 |
+| Lambda `orders-api-dev` | API Gateway | `lambda:InvokeFunction` | `principal = apigateway.amazonaws.com`; `POST /orders` -> `<execution_arn>/dev/POST/orders`; `GET /orders/{orderId}` -> `<execution_arn>/dev/GET/orders/*` | F1 |
 | Log group `/aws/events/orders-<env>` | EventBridge (target de auditoría) | `logs:CreateLogStream`, `logs:PutLogEvents` | `principal = events.amazonaws.com` (y `delivery.logs.amazonaws.com` si la doc vigente lo pide); recurso `log-group:/aws/events/orders-<env>:*`; verificar política exacta en F3 | F3 |
 | Cola SQS `notifications-dev` | EventBridge | `sqs:SendMessage` | `principal = events.amazonaws.com`; `aws:SourceArn` = ARN de la regla; `aws:SourceAccount` = cuenta | F4 |
 | Topic SNS `orders-alerts-dev` | CloudWatch Alarms | `sns:Publish` | `principal = cloudwatch.amazonaws.com`; condiciones por cuenta/ARN si aplican | F7 |

@@ -2,7 +2,7 @@
 
 Módulo reutilizable para crear una tabla DynamoDB single-table. El root module que lo invoque define el nombre, las claves, las opciones de cifrado y las etiquetas.
 
-El módulo todavía no está conectado al root module `dev`; esa integración corresponde al punto 8 de la Fase 1.
+El root module `dev` instancia este módulo para declarar la tabla `orders-dev`. En Fase 1 se usa capacidad on-demand, claves string `PK`/`SK`, cifrado administrado por AWS y Streams/TTL deshabilitados.
 
 ## Recursos
 

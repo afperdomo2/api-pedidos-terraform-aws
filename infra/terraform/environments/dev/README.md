@@ -4,7 +4,7 @@ Root module de la aplicación para el entorno de desarrollo.
 
 ## Estado actual
 
-La tabla DynamoDB single-table `orders-dev` (punto 8) y la Lambda `orders-api-dev` (punto 9) están declarados mediante módulos reutilizables. El módulo `lambda` crea juntos la función, su rol IAM propio y su log group. Todavía no se han aplicado en AWS; el HTTP API se agregará en el siguiente punto.
+La tabla DynamoDB single-table `orders-dev`, la Lambda `orders-api-dev` y el HTTP API están declarados mediante módulos reutilizables. El módulo `lambda` crea juntos la función, su rol IAM propio y su log group. El módulo `http-api` conecta las rutas públicas del stage `dev` con esa Lambda. Los recursos todavía no se han aplicado en AWS.
 
 Configuración declarada para la tabla:
 
@@ -34,6 +34,28 @@ Rol orders-api-dev
          └─ Logs CreateLogStream / PutLogEvents → log group propio
 ```
 
+Configuración declarada para el HTTP API:
+
+- Integración `AWS_PROXY` con payload format `2.0`.
+- Rutas públicas `POST /orders` y `GET /orders/{orderId}`.
+- Stage `dev` con despliegue automático y throttling de 10 solicitudes por segundo / burst 20.
+- `aws_lambda_permission` permite invocar la función solo desde el API, stage, método y ruta correspondientes. El parámetro `{orderId}` se convierte en wildcard en el ARN de origen.
+
+Flujo de solicitudes:
+
+```text
+Cliente
+  │ HTTPS
+  ▼
+API Gateway HTTP API (stage dev)
+  │ permiso aws_lambda_permission
+  ▼
+Lambda orders-api-dev
+  │ rol de ejecución
+  ├──► DynamoDB orders-dev
+  └──► CloudWatch Logs
+```
+
 ## Backend remoto
 
 - Bucket: `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` (lo crea el root module `infra/terraform/bootstrap/state`).
@@ -51,7 +73,7 @@ make tf-dev-tfvars
 
 Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real si todavía no existe el archivo local.
 
-La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con `orders_api_function_name`, `orders_api_function_arn`, `orders_api_role_arn` y `orders_api_log_group_name`, estarán disponibles tras el `apply`.
+La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con los outputs de Lambda (`orders_api_function_name`, `orders_api_function_arn`, `orders_api_role_arn`, `orders_api_log_group_name`) y del HTTP API (`orders_http_api_id`, `orders_http_api_endpoint`, `orders_http_api_stage_name`, `orders_http_api_stage_invoke_url`), estarán disponibles tras el `apply`.
 
 ## Uso (lo ejecuta el usuario)
 

@@ -42,3 +42,23 @@ output "orders_api_log_group_name" {
   description = "Nombre del log group de la función Lambda de pedidos."
   value       = module.orders_api.log_group_name
 }
+
+output "orders_http_api_id" {
+  description = "ID del HTTP API de pedidos."
+  value       = module.orders_http_api.api_id
+}
+
+output "orders_http_api_endpoint" {
+  description = "Endpoint base regional del HTTP API de pedidos."
+  value       = module.orders_http_api.api_endpoint
+}
+
+output "orders_http_api_stage_name" {
+  description = "Stage desplegado del HTTP API de pedidos."
+  value       = module.orders_http_api.stage_name
+}
+
+output "orders_http_api_stage_invoke_url" {
+  description = "URL completa del stage para invocar el HTTP API de pedidos."
+  value       = module.orders_http_api.stage_invoke_url
+}
