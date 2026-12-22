@@ -26,7 +26,7 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 - [x] Transacción única: Order + Items + Idempotency con condición `attribute_not_exists(PK) OR expiresAt < :now`; manejar `TransactionCanceledException` y `ConditionalCheckFailedException`.
 - [x] En replay con mismo hash: devolver status/body guardados y header `Idempotency-Replayed: true`.
 - [x] En misma key con hash distinto: `409 IDEMPOTENCY_CONFLICT`.
-- [ ] Habilitar TTL (`expiresAt`) en la tabla Terraform.
+- [x] Habilitar TTL (`expiresAt`) en la tabla Terraform.
 - [ ] Pruebas unitarias de validación/idempotency (pueden ampliarse en F8).
 - [ ] Verificar con `curl` bash: crear, repetir, repetir con body distinto, header faltante, body inválido, concurrencia básica (dos requests simultáneos con misma key).
 - [ ] Actualizar evidencia, `STATE.md` y tag `phase-02`.

@@ -1,6 +1,6 @@
 # Recursos base de la aplicación en dev.
 
-# Tabla single-table de pedidos; TTL y Streams se habilitarán en fases posteriores.
+# TTL se habilita en F2; DynamoDB Streams se habilitará en F3.
 module "orders_table" {
   source = "../../modules/dynamodb"
 
@@ -21,7 +21,8 @@ module "orders_table" {
   deletion_protection_enabled    = false
   server_side_encryption_enabled = true
   stream_enabled                 = false
-  ttl_enabled                    = false
+  ttl_enabled                    = true
+  ttl_attribute_name             = "expiresAt"
   point_in_time_recovery_enabled = false
   tags                           = local.common_tags
 }
