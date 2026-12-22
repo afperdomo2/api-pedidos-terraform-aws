@@ -1,7 +1,7 @@
 ---
 phase: 1
 name: orders-api
-status: in_progress
+status: done
 depends_on: [0]
 ---
 
@@ -35,8 +35,8 @@ En esta fase la API es pública y `customerId` viene en el body (solo `dev`). `I
 - [x] Tabla `orders-dev`: on-demand, PK/SK, SSE AWS-owned, `deletion_protection = false`; Streams y TTL deshabilitados hasta F2/F3.
 - [x] Lambda `orders-api-dev`: runtime `provided.al2023`, `architectures = ["arm64"]`, handler `bootstrap`, log group propio retención 7 días; rol IAM propio con DynamoDB `PutItem`/`GetItem`/`Query` sobre la tabla y logs solo a su log group.
 - [x] Declarar HTTP API con integración `AWS_PROXY` payload 2.0, rutas públicas `POST /orders` y `GET /orders/{orderId}`, stage `dev` con `auto_deploy`, throttling rate 10 rps / burst 20 y `aws_lambda_permission` acotado.
-- [ ] `terraform fmt/validate/plan/apply` (con confirmación); construir antes de plan.
-- [ ] Verificar flujo con `curl` bash y documentar evidencia; actualizar `STATE.md` y tag `phase-01`.
+- [x] `terraform fmt/validate/plan/apply` (con confirmación); construir antes de plan.
+- [x] Verificar flujo con `curl` bash y documentar evidencia; actualizar `STATE.md` y tag `phase-01`.
 
 ## Archivos esperados (+ / ~)
 
@@ -88,12 +88,12 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 
 ## Definition of Done
 
-- [ ] Pedido e items se escriben atómicamente; no existen pedidos sin items.
-- [ ] Rol IAM acotado a tabla y log group propio; sin políticas `*FullAccess`.
-- [ ] Log group con retención 7 días creado por Terraform.
-- [ ] `curl` de creación y consulta documentados en evidencia.
-- [ ] Diagrama IAM de la Lambda dibujado y explicado en la entrega de la fase.
-- [ ] `STATE.md` actualizado y tag `phase-01`.
+- [x] Pedido e items se escriben atómicamente; no existen pedidos sin items.
+- [x] Rol IAM acotado a tabla y log group propio; sin políticas `*FullAccess`.
+- [x] Log group con retención 7 días creado por Terraform.
+- [x] `curl` de creación y consulta documentados en evidencia.
+- [x] Diagrama IAM de la Lambda dibujado y explicado en la entrega de la fase.
+- [x] `STATE.md` actualizado y tag `phase-01`.
 
 ## Resultado y evidencia
 
@@ -115,11 +115,15 @@ Resultado esperado: `201` con `status=PENDING`, `totalCents=3198`, timestamps; `
 
 - **Punto 9 (Lambda y rol IAM, 2026-12-21; módulo consolidado):** instanciado `modules/lambda` en `environments/dev`. Se declara `orders-api-dev` (`provided.al2023`, ARM64, `bootstrap`) con `TABLE_NAME=orders-dev`, `ENVIRONMENT=dev` y log group con retención de 7 días. El módulo crea un rol propio, con trust policy para `lambda.amazonaws.com` y permisos DynamoDB `GetItem`/`PutItem`/`Query` solo sobre `orders-dev`, además de permisos de logs solo sobre su log group. El ARN del log group se referencia directamente dentro del módulo, eliminando el cálculo en `locals.tf` y el enlace entre dos módulos. Outputs y README de `dev` actualizados. La infraestructura sigue declarada pero no aplicada; continuar desde el punto 10 (HTTP API).
 
-- **Punto 10 (HTTP API, 2026-12-21):** instanciado `modules/http-api` en `environments/dev`. Se declara un HTTP API con integración `AWS_PROXY`/payload `2.0`, rutas públicas `POST /orders` y `GET /orders/{orderId}`, stage `dev` con auto deploy y throttling de 10 rps / burst 20. `aws_lambda_permission` restringe la invocación a cada método/ruta del API; el parámetro `{orderId}` se transforma en wildcard en el `source_arn`. Se exponen el ID, endpoint base, stage y URL de invocación en los outputs de `dev`. No se aplicó en AWS; continuar desde el punto 11 (fmt/validate/plan/apply).
+- **Punto 10 (HTTP API, 2026-12-21):** instanciado `modules/http-api` en `environments/dev`. Se declara un HTTP API con integración `AWS_PROXY`/payload `2.0`, rutas públicas `POST /orders` y `GET /orders/{orderId}`, stage `dev` con auto deploy y throttling de 10 rps / burst 20. `aws_lambda_permission` restringe la invocación a cada método/ruta del API; el parámetro `{orderId}` se transforma en wildcard en el `source_arn`. Se exponen el ID, endpoint base, stage y URL de invocación en los outputs de `dev`.
 
-- Fecha:
-- Recursos creados / ARNs:
-- Salida resumida de verificación:
-- Incidencias / ajustes:
-- Aprendizajes clave:
-- Pendientes / deuda:
+- **Punto 11 (validación y despliegue, 2026-12-21):** `make build-lambdas`, `make tf-fmt-check`, `make tf-validate`, `make tf-dev-init`, `make tf-dev-plan` y `make tf-dev-apply` completados. Los tres roots (`bootstrap/state`, `dev`, `prod`) validaron correctamente. El plan propuso 7 recursos nuevos y 1 actualización in-place de la Lambda, sin destrucciones; el apply terminó con `7 added, 1 changed, 0 destroyed`. Se creó el HTTP API `orders-api-dev` (ID `<API_ID>`), integración `<INTEGRATION_ID>`, rutas `POST /orders` y `GET /orders/{orderId}`, stage `dev` y sus dos permisos de invocación. URL del stage: `<API_BASE_URL>`. La Lambda se actualizó con el ZIP compilado.
+
+- **Punto 12 (verificación HTTP, 2026-12-21):** la primera llamada `POST /orders` respondió `404 ROUTE_NOT_FOUND`; el log confirmó que API Gateway invocaba la Lambda, pero el handler comparaba `RawPath` literalmente con `/orders`. Se actualizó el despacho para priorizar `RouteKey` y conservar la ruta fallback; se agregó una regresión para `RawPath=/dev/orders`. `go test ./...` pasó. La Lambda se recompiló y se actualizó con un plan de solo `1 change` (0 add, 0 destroy). Verificación final contra `<API_BASE_URL>`: POST devuelve `201`, `PENDING`, `totalCents=3198`, `orderId=<TEST_ORDER_ID>`; GET de ese ID devuelve `200` con el mismo pedido; GET del ID `00000000-0000-4000-8000-000000000000` devuelve `404 ORDER_NOT_FOUND`. Logs JSON revisados en `/aws/lambda/orders-api-dev`; contienen ruta, método, estado y orderId, sin body ni customerId. El pedido ficticio de prueba permanece en `orders-dev`. La Fase 1 quedó cerrada y etiquetada como `phase-01`.
+
+- Fecha: 2026-12-21.
+- Recursos creados / ARNs: tabla `orders-dev`; Lambda `orders-api-dev`; HTTP API `orders-api-dev`, ID `<API_ID>`, stage `dev`, URL `<API_BASE_URL>`.
+- Salida resumida de verificación: build ARM64, `fmt-check`, validación Terraform y `go test ./...` correctos; POST `201`, GET `200`, GET inexistente `404 ORDER_NOT_FOUND`; apply final sin destrucciones.
+- Incidencias / ajustes: corregido el despacho HTTP para usar `RouteKey` de API Gateway v2 en lugar de depender de una coincidencia literal de `RawPath`.
+- Aprendizajes clave: `RouteKey` identifica la ruta seleccionada por HTTP API y evita acoplar el handler a la forma del path crudo o al stage.
+- Pendientes / deuda: access logs de API Gateway se agregan en F7; API pública solo en `dev` hasta protegerla con Cognito en F6.

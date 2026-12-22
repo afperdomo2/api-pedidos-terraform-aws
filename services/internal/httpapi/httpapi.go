@@ -56,6 +56,24 @@ func (h *Handler) Handle(ctx context.Context, req events.APIGatewayV2HTTPRequest
 }
 
 func (h *Handler) route(ctx context.Context, req events.APIGatewayV2HTTPRequest) (string, requestResult) {
+	notFound := requestResult{
+		response: errorResponse(http.StatusNotFound, "ROUTE_NOT_FOUND", "route not found", requestID(req), nil),
+		outcome:  "route_not_found",
+	}
+
+	if req.RouteKey != "" {
+		switch req.RouteKey {
+		case "POST /orders":
+			return "POST /orders", h.handleCreateOrder(ctx, req)
+		case "GET /orders/{orderId}":
+			if orderID, ok := orderIDFromRequest(req); ok {
+				return "GET /orders/{orderId}", h.handleGetOrder(ctx, req, orderID)
+			}
+		}
+
+		return "unknown", notFound
+	}
+
 	method := req.RequestContext.HTTP.Method
 	path := req.RawPath
 
@@ -68,10 +86,7 @@ func (h *Handler) route(ctx context.Context, req events.APIGatewayV2HTTPRequest)
 		}
 	}
 
-	return "unknown", requestResult{
-		response: errorResponse(http.StatusNotFound, "ROUTE_NOT_FOUND", "route not found", requestID(req), nil),
-		outcome:  "route_not_found",
-	}
+	return "unknown", notFound
 }
 
 func (h *Handler) handleCreateOrder(ctx context.Context, req events.APIGatewayV2HTTPRequest) requestResult {

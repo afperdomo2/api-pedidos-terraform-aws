@@ -47,8 +47,9 @@ func newTestHandler(store OrderStore) *Handler {
 
 func postOrdersRequest(body string) events.APIGatewayV2HTTPRequest {
 	return events.APIGatewayV2HTTPRequest{
-		RawPath: "/orders",
-		Body:    body,
+		RouteKey: "POST /orders",
+		RawPath:  "/orders",
+		Body:     body,
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			RequestID: "req-123",
 			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
@@ -165,7 +166,8 @@ func TestHandleCreateOrderStoreError(t *testing.T) {
 
 func getOrderRequest(orderID string, withPathParameter bool) events.APIGatewayV2HTTPRequest {
 	req := events.APIGatewayV2HTTPRequest{
-		RawPath: "/orders/" + orderID,
+		RouteKey: "GET /orders/{orderId}",
+		RawPath:  "/orders/" + orderID,
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			RequestID: "req-get-123",
 			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
@@ -178,6 +180,24 @@ func getOrderRequest(orderID string, withPathParameter bool) events.APIGatewayV2
 		req.PathParameters = map[string]string{"orderId": orderID}
 	}
 	return req
+}
+
+func TestHandleCreateOrderUsesRouteKeyWithStageInRawPath(t *testing.T) {
+	store := &fakeStore{}
+	h := newTestHandler(store)
+	req := postOrdersRequest(`{"customerId":"dev-customer-1","items":[{"sku":"SKU-001","quantity":1,"unitPriceCents":100}],"paymentMethod":"card_ok"}`)
+	req.RawPath = "/dev/orders"
+
+	resp, err := h.Handle(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("StatusCode = %d, want 201; body=%s", resp.StatusCode, resp.Body)
+	}
+	if store.calls != 1 {
+		t.Fatalf("store.calls = %d, want 1", store.calls)
+	}
 }
 
 func TestHandleGetOrderSuccess(t *testing.T) {

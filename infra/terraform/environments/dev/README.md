@@ -4,7 +4,7 @@ Root module de la aplicación para el entorno de desarrollo.
 
 ## Estado actual
 
-La tabla DynamoDB single-table `orders-dev`, la Lambda `orders-api-dev` y el HTTP API están declarados mediante módulos reutilizables. El módulo `lambda` crea juntos la función, su rol IAM propio y su log group. El módulo `http-api` conecta las rutas públicas del stage `dev` con esa Lambda. Los recursos todavía no se han aplicado en AWS.
+La tabla DynamoDB single-table `orders-dev`, la Lambda `orders-api-dev` y el HTTP API se administran mediante módulos reutilizables y ya están aplicados en AWS. El módulo `lambda` crea juntos la función, su rol IAM propio y su log group. El módulo `http-api` conecta las rutas públicas del stage `dev` con esa Lambda.
 
 Configuración declarada para la tabla:
 
@@ -73,7 +73,11 @@ make tf-dev-tfvars
 
 Reemplaza el placeholder `<AWS_ACCOUNT_ID>` por el account ID real si todavía no existe el archivo local.
 
-La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con los outputs de Lambda (`orders_api_function_name`, `orders_api_function_arn`, `orders_api_role_arn`, `orders_api_log_group_name`) y del HTTP API (`orders_http_api_id`, `orders_http_api_endpoint`, `orders_http_api_stage_name`, `orders_http_api_stage_invoke_url`), estarán disponibles tras el `apply`.
+La tabla se instancia con `project_name` y `environment` (`orders` + `dev`), por lo que su nombre resulta `orders-dev`. Sus outputs `orders_table_name` y `orders_table_arn`, junto con los outputs de Lambda (`orders_api_function_name`, `orders_api_function_arn`, `orders_api_role_arn`, `orders_api_log_group_name`) y del HTTP API (`orders_http_api_id`, `orders_http_api_endpoint`, `orders_http_api_stage_name`, `orders_http_api_stage_invoke_url`), están disponibles después del `apply`. Obtén la URL actual del stage con:
+
+```bash
+terraform -chdir=infra/terraform/environments/dev output -raw orders_http_api_stage_invoke_url
+```
 
 ## Uso (lo ejecuta el usuario)
 
