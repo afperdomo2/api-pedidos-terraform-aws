@@ -10,4 +10,4 @@ Esta carpeta contiene una exportación importable de la colección y el environm
 
 La carpeta **Prueba de idempotencia (orden 1-2-3)** se ejecuta manualmente en ese orden: crear, replay y conflicto. No vuelvas a ejecutar el paso 1 entre los pasos 2 y 3. **POST - Crear pedido normal** es independiente y utiliza un payload y variables separados.
 
-Los valores de las claves y los IDs comienzan vacíos; los scripts de los requests los generan o guardan automáticamente. La URL incluida apunta al stage `dev`. Los requests no se ejecutan al importar.
+Configura `baseUrl` localmente en el environment importado con el endpoint del stage `dev`; el export no incluye la URL real. Los valores de las claves y los IDs comienzan vacíos; los scripts de los requests los generan o guardan automáticamente. Los requests no se ejecutan al importar.
