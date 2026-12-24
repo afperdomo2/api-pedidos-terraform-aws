@@ -30,6 +30,17 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 - **Idioma de recursos:** nombres con convención `<app>-<recurso>-<env>` (ej. `orders-api-dev`, `orders-bus-dev`); etiquetas comunes vía `default_tags`.
 - **Planes y procesos complejos:** al presentar un plan o explicar procesos complejos (flujos de eventos, sagas, permisos IAM, despliegues, diagnóstico), incluir diagramas ASCII o flujos paso a paso que ayuden a entender mejor el plan. Los diagramas siempre en ASCII, nunca Mermaid.
 
+## Postman — sincronización con el repositorio
+
+- Los exports versionados en `postman/collections/` y `postman/environments/` son la fuente de verdad del repositorio para la colección y el environment activos en Postman. Mantener ambos lados sincronizados; no dejar un cambio solo en la aplicación o solo en Git.
+- Antes de modificar cualquiera de los dos, leer los archivos locales y obtener el estado más reciente de la colección/environment activos. No importar una copia local antigua encima de cambios remotos ni crear una colección duplicada.
+- Flujo preferido: editar los exports del repositorio, importar/actualizar esos mismos recursos en Postman y volver a leerlos para comprobar que coinciden. Si se hace un cambio primero en Postman, exportar la colección y/o environment actualizados a los archivos correspondientes en el mismo cambio de trabajo y revisar el diff.
+- Si existen cambios distintos en Postman y en Git, conciliarlos explícitamente antes de sobrescribir cualquiera de los lados; al terminar, ambos deben reflejar la versión acordada.
+- Al cambiar requests, revisar también scripts, cuerpos, headers, orden de carpetas y variables relacionadas. Al cambiar variables, conservar sus nombres, scopes y descripciones, y actualizar el export del environment junto con la colección cuando corresponda.
+- No versionar secretos ni credenciales. Mantener vacías las variables de runtime que se completan al enviar requests; solo incluir valores de configuración no secretos necesarios para usar el environment, como el `baseUrl` de `dev`.
+- Validar que los exports JSON parseen correctamente y verificar mediante lectura posterior que Postman conserva el cambio. La sincronización no requiere ejecutar requests; no correr POSTs de creación solo para comprobar exports, porque crean pedidos en `dev`.
+- Archivos actuales: `postman/collections/Orders API - AWS Serverless (dev).postman_collection.json` y `postman/environments/Orders API - dev.postman_environment.json`. La guía de importación está en `postman/README.md`.
+
 ## Flujo de trabajo por fase
 
 1. Leer `docs/STATE.md`, la task de la fase y las secciones de spec enlazadas.

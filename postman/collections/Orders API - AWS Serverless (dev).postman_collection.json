@@ -1,0 +1,325 @@
+{
+  "info": {
+    "_postman_id": "7b1d30d0-ed41-4a2d-b44e-987ae63a4b37",
+    "name": "Orders API - AWS Serverless (dev)",
+    "description": "Colección para probar la API de pedidos desplegada en AWS dev con idempotencia F2. Selecciona el environment \"Orders API - dev\". La carpeta de idempotencia se ejecuta manualmente en orden: crear, replay con la misma clave y payload, luego conflicto con payload distinto. Usa solo datos ficticios.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Prueba de idempotencia (orden 1-2-3)",
+      "description": "Ejecuta manualmente los requests en orden 1 → 2 → 3 usando el environment \"Orders API - dev\". Estos pasos comparten únicamente idempotencyFlowKey, idempotencyFlowOrderId e idempotencyFlowOriginalOrderBody. El POST normal usa variables separadas. No vuelvas a ejecutar el paso 1 entre el replay y el conflicto.",
+      "item": [
+        {
+          "name": "1 - Crear pedido (clave nueva)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"idempotencyFlowKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.environment.unset(\"idempotencyFlowOrderId\");",
+                  "pm.environment.unset(\"idempotencyFlowOriginalOrderBody\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201 - pedido creado\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const order = pm.response.json();",
+                  "  pm.test(\"La respuesta contiene el pedido esperado\", function () {",
+                  "    pm.expect(order.orderId).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(order.status).to.eql(\"PENDING\");",
+                  "    pm.expect(order.totalCents).to.eql(4000);",
+                  "  });",
+                  "  pm.test(\"La solicitud original no es un replay\", function () {",
+                  "    pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.eql(\"false\");",
+                  "  });",
+                  "  pm.environment.set(\"idempotencyFlowOrderId\", order.orderId);",
+                  "  pm.environment.set(\"idempotencyFlowOriginalOrderBody\", pm.response.text());",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyFlowKey}}",
+                "description": "Clave exclusiva del flujo de idempotencia; los pasos 1, 2 y 3 la comparten."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"dev-customer-postman\",\n  \"items\": [\n    {\n      \"sku\": \"SKU-001\",\n      \"quantity\": 2,\n      \"unitPriceCents\": 2000\n    }\n  ],\n  \"paymentMethod\": \"card_ok\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Paso 1 del flujo: genera una clave exclusiva y guarda la respuesta con variables propias del flujo. Después ejecuta el paso 2 sin volver a ejecutar este request."
+          },
+          "response": []
+        },
+        {
+          "name": "2 - Replay (misma clave y body)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201 - replay de pedido\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test(\"La respuesta indica replay\", function () {",
+                  "    pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.eql(\"true\");",
+                  "  });",
+                  "  pm.test(\"El body es idéntico al de la creación original\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(pm.environment.get(\"idempotencyFlowOriginalOrderBody\"));",
+                  "  });",
+                  "  pm.test(\"Se devuelve el mismo orderId\", function () {",
+                  "    pm.expect(pm.response.json().orderId).to.eql(pm.environment.get(\"idempotencyFlowOrderId\"));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyFlowKey}}",
+                "description": "Reutiliza la clave generada en \"1 - Crear pedido (clave nueva)\"."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"dev-customer-postman\",\n  \"items\": [\n    {\n      \"sku\": \"SKU-001\",\n      \"quantity\": 2,\n      \"unitPriceCents\": 2000\n    }\n  ],\n  \"paymentMethod\": \"card_ok\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Paso 2 del flujo: después del paso 1, envía exactamente el mismo body y la misma Idempotency-Key. Espera HTTP 201, Idempotency-Replayed: true y el mismo orderId."
+          },
+          "response": []
+        },
+        {
+          "name": "3 - Conflicto (misma clave, body distinto)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409 - conflicto de idempotencia\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 409) {",
+                  "  const error = pm.response.json().error;",
+                  "  pm.test(\"El código indica conflicto de idempotencia\", function () {",
+                  "    pm.expect(error.code).to.eql(\"IDEMPOTENCY_CONFLICT\");",
+                  "  });",
+                  "  pm.test(\"La respuesta incluye requestId\", function () {",
+                  "    pm.expect(error.requestId).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyFlowKey}}",
+                "description": "Reutiliza la misma clave de los pasos 1 y 2."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"dev-customer-postman\",\n  \"items\": [\n    {\n      \"sku\": \"SKU-001\",\n      \"quantity\": 1,\n      \"unitPriceCents\": 2000\n    }\n  ],\n  \"paymentMethod\": \"card_ok\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Paso 3 del flujo: después del replay, conserva la misma Idempotency-Key y cambia solo la cantidad de 2 a 1. Espera HTTP 409 IDEMPOTENCY_CONFLICT."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "POST - Crear pedido normal",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(\"normalOrderIdempotencyKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+              "pm.environment.unset(\"normalOrderId\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201 - pedido creado\", function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "",
+              "if (pm.response.code === 201) {",
+              "  const order = pm.response.json();",
+              "  pm.test(\"La respuesta contiene el pedido esperado\", function () {",
+              "    pm.expect(order.orderId).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(order.status).to.eql(\"PENDING\");",
+              "    pm.expect(order.totalCents).to.eql(4000);",
+              "  });",
+              "  pm.test(\"La solicitud original no es un replay\", function () {",
+              "    pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.eql(\"false\");",
+              "  });",
+              "  pm.environment.set(\"normalOrderId\", order.orderId);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{normalOrderIdempotencyKey}}",
+            "description": "Clave nueva exclusiva para este POST normal; no usa la clave de la prueba de idempotencia."
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customerId\": \"dev-customer-postman-normal\",\n  \"items\": [\n    {\n      \"sku\": \"SKU-002\",\n      \"quantity\": 2,\n      \"unitPriceCents\": 2000\n    }\n  ],\n  \"paymentMethod\": \"card_ok\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "orders"
+          ]
+        },
+        "description": "Crea un pedido independiente en dev usando datos distintos a la carpeta de idempotencia y una Idempotency-Key propia. El total sigue siendo 4000 cents. Para probar replay y conflicto, usa la carpeta \"Prueba de idempotencia (orden 1-2-3)\"."
+      },
+      "response": []
+    },
+    {
+      "name": "GET - Consultar pedido creado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 - pedido encontrado\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  const order = pm.response.json();",
+              "  pm.test(\"La respuesta corresponde al orderId del POST normal\", function () {",
+              "    pm.expect(order.orderId).to.eql(pm.environment.get(\"normalOrderId\"));",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/orders/{{normalOrderId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "orders",
+            "{{normalOrderId}}"
+          ]
+        },
+        "description": "Consulta el pedido creado por \"POST - Crear pedido normal\"."
+      },
+      "response": []
+    }
+  ]
+}
