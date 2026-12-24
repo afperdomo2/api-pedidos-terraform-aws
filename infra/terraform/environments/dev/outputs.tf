@@ -8,6 +8,11 @@ output "name_prefix" {
   value       = local.name_prefix
 }
 
+output "orders_resource_group_name" {
+  description = "Nombre del grupo de recursos AWS para el entorno dev."
+  value       = aws_resourcegroups_group.orders.name
+}
+
 output "common_tags" {
   description = "Tags comunes aplicados por default_tags."
   value       = local.common_tags

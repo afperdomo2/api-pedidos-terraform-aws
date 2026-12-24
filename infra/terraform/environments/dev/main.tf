@@ -1,5 +1,29 @@
 # Recursos base de la aplicación en dev.
 
+# Grupo de recursos del entorno, resuelto dinámicamente por las etiquetas comunes.
+resource "aws_resourcegroups_group" "orders" {
+  name        = "${var.project_name}-resources-${var.environment}"
+  description = "AWS resources for ${var.project_name} in ${var.environment}"
+  tags        = local.common_tags
+
+  resource_query {
+    type = "TAG_FILTERS_1_0"
+    query = jsonencode({
+      ResourceTypeFilters = ["AWS::AllSupported"]
+      TagFilters = [
+        {
+          Key    = "Project"
+          Values = [var.project_name]
+        },
+        {
+          Key    = "Environment"
+          Values = [var.environment]
+        }
+      ]
+    })
+  }
+}
+
 # TTL se habilita en F2; DynamoDB Streams se habilitará en F3.
 module "orders_table" {
   source = "../../modules/dynamodb"
