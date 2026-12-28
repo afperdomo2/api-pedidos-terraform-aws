@@ -1,21 +1,21 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-21 (Fase 1 completada y etiquetada `phase-01`; API de pedidos desplegada y verificada en dev).
+> Última actualización: 2026-12-28 (Fase 2 completada y etiquetada `phase-02`).
 
 ## Resumen
 
-- **Fase en ejecución:** ninguna; Fase 1 — API mínima de pedidos (`done`).
-- **Fases completadas:** 2/12 (Fase 0 — Base, estado remoto y presupuesto; Fase 1 — API mínima de pedidos).
-- **Próxima acción:** esperar confirmación del usuario antes de iniciar Fase 2 — Idempotencia y validación.
-- **Infraestructura desplegada:** bootstrap (bucket S3 `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` y presupuesto `orders-monthly-budget`, email confirmado) y recursos de `dev`: tabla `orders-dev`, Lambda `orders-api-dev` con rol IAM/log group y HTTP API `orders-api-dev` (stage `dev`, ID `<API_ID>`; apply del 2026-12-21).
+- **Fase en ejecución:** ninguna; Fase 2 — Idempotencia y validación (`done`).
+- **Fases completadas:** 3/12 (Fase 0 — Base, estado remoto y presupuesto; Fase 1 — API mínima de pedidos; Fase 2 — Idempotencia y validación).
+- **Próxima acción:** esperar confirmación del usuario antes de iniciar Fase 3 — Eventos: Streams + outbox + EventBridge.
+- **Infraestructura:** bootstrap (state remoto y presupuesto) permanece activo. El usuario destruyó los recursos de aplicación de `dev` con `make tf-dev-destroy`; se pueden recrear con `make tf-dev-init-reconfigure`, `make build-lambdas`, `make tf-dev-plan` y `make tf-dev-apply`.
 - **Limpieza pendiente:** no (recursos de Fase 0 activos y protegidos; el bucket tiene `prevent_destroy`).
-- **Repositorio Git:** rama `main` con commits locales y tag anotado `phase-00` creado el 2026-12-19.
+- **Repositorio Git:** rama `main` con tags anotados `phase-00`, `phase-01` y `phase-02`.
 - **Región:** `us-east-2` (detectada en `~/.aws/config` y usada en la consulta de identidad; confirmar en AWS Settings si aún no se hizo).
 - **Plan/créditos AWS:** `FREE` / `ACTIVE`; créditos restantes ~USD 177.82; vencimiento 2027-05-27 (consultado 2026-12-18).
 - **Presupuesto:** creado en `infra/terraform/bootstrap/state/budget.tf`: `orders-monthly-budget` (COST, USD 10/mes, `cost_types` sin créditos ni reembolsos, notificaciones `ACTUAL` 50/100 y `FORECASTED` 100 a `budget_alert_email`). Verificado en AWS CLI/API y email de confirmación confirmado por el usuario.
 - **Makefile:** seccionado con ayuda agrupada (`##@`): build (`build-lambdas`, `clean-build`), Terraform (`tf-fmt`, `tf-fmt-check`, `tf-validate`, `tf-bootstrap`, `tf-bootstrap-tfvars`), dev (`tf-dev-*`) y prod (`tf-prod-*`); `tf-bootstrap` ejecuta init/plan/apply en secuencia y el destroy exige `CONFIRM=<entorno>` para los entornos.
-- **Terraform en este repo:** `infra/terraform/` (`bootstrap/state/` como root module one-time con state local y bucket S3 definido; `environments/dev/` con tabla DynamoDB, Lambda y HTTP API aplicados; `environments/prod/` sigue como skeleton; `modules/` contiene módulos reutilizables); provider con `allowed_account_ids` y `default_tags`.
+- **Terraform en este repo:** `infra/terraform/` (`bootstrap/state/` como root module one-time con state local y bucket S3 definido; `environments/dev/` declara tabla DynamoDB, Lambda y HTTP API, actualmente destruidos; `environments/prod/` sigue como skeleton; `modules/` contiene módulos reutilizables); provider con `allowed_account_ids` y `default_tags`.
 - **Regla de ejecución:** el agente no ejecuta comandos de Terraform; entrega comandos bash al usuario y solo ejecuta si el usuario lo autoriza explícitamente (ver `AGENTS.md`).
 
 ## Avance por fase
@@ -24,7 +24,7 @@
 |---|---|---|---|
 | 0 | Base, estado remoto y presupuesto | `done` | **Fase 0 completada 2026-12-19** (tag `phase-00`): bootstrap aplicado (bucket `s3.tf` + presupuesto `budget.tf`), entornos `dev`/`prod` con backend S3, planes sin recursos (solo outputs), lockfiles versionados, email de Budgets confirmado, checklist 11/11 |
 | 1 | API mínima de pedidos | `done` | Fase desplegada y verificada en `dev`; POST `201` con total 3198, GET `200`, ID inexistente `404 ORDER_NOT_FOUND`; handler corregido para usar `RouteKey`, `go test ./...` OK, logs JSON revisados sin body/customerId. Tag anotado `phase-01`. |
-| 2 | Idempotencia y validación | `todo` | — |
+| 2 | Idempotencia y validación | `done` | Implementación y pruebas unitarias; build `linux/arm64` exitoso; flujo Postman Crear/Replay/Conflicto confirmado por el usuario con HTTP 201/201/409; tag `phase-02`. Infraestructura `dev` destruida por el usuario al cierre. |
 | 3 | Eventos: Streams + outbox + EventBridge | `todo` | — |
 | 4 | Notificaciones con SQS + DLQ | `todo` | — |
 | 5 | Saga con Step Functions | `todo` | — |
@@ -51,4 +51,5 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 ## Próximos hitos
 
 1. **Fase 0:** completada y etiquetada como `phase-00`.
-2. **Fase 1:** completada y etiquetada `phase-01`. Esperar confirmación antes de iniciar Fase 2.
+2. **Fase 1:** completada y etiquetada `phase-01`.
+3. **Fase 2:** completada y etiquetada `phase-02`. Esperar confirmación antes de iniciar Fase 3.

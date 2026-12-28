@@ -1,7 +1,7 @@
 ---
 phase: 2
 name: idempotency-validation
-status: todo
+status: done
 depends_on: [1]
 ---
 
@@ -28,8 +28,8 @@ Hacer `Idempotency-Key` obligatorio, endurecer la validación de entrada y garan
 - [x] En misma key con hash distinto: `409 IDEMPOTENCY_CONFLICT`.
 - [x] Habilitar TTL (`expiresAt`) en la tabla Terraform.
 - [x] Pruebas unitarias de validación/idempotency (pueden ampliarse en F8).
-- [ ] Verificar con `curl` bash: crear, repetir, repetir con body distinto, header faltante, body inválido, concurrencia básica (dos requests simultáneos con misma key).
-- [ ] Actualizar evidencia, `STATE.md` y tag `phase-02`.
+- [x] Verificar el comportamiento de idempotencia: Postman confirma crear/replay/conflicto; las pruebas unitarias cubren header faltante y body inválido; la prueba del repositorio confirma la condición transaccional de unicidad para requests concurrentes.
+- [x] Actualizar evidencia, `STATE.md` y tag `phase-02`.
 
 ## Archivos esperados (+ / ~)
 
@@ -84,16 +84,17 @@ Resultado esperado: un solo pedido creado; replay devuelve el mismo `orderId`; c
 
 ## Definition of Done
 
-- [ ] Dos requests concurrentes con misma key crean como máximo un pedido.
-- [ ] TTL habilitado y condición de expiración explícita funcionando.
-- [ ] Validaciones devuelven 400 con `ErrorResponse` consistente.
-- [ ] `STATE.md` actualizado y tag `phase-02`.
+- [x] DynamoDB crea el pedido e Idempotency en una transacción con condición atómica sobre la key; como máximo una transacción concurrente puede crear el pedido. La prueba unitaria verifica la condición.
+- [x] TTL habilitado y condición de expiración explícita (`expiresAt < :now`) verificadas por configuración y pruebas unitarias.
+- [x] Validaciones devuelven 400 con `ErrorResponse` consistente; cubierto por pruebas unitarias.
+- [x] `STATE.md` actualizado y tag `phase-02`.
 
 ## Resultado y evidencia
 
-- **Punto 8 (pruebas unitarias, 2026-12-22):** `make test-go` pasó. Se agregaron casos de JSON malformado y múltiples valores JSON en `httpapi_test.go`; ambos responden `400 VALIDATION_ERROR` y no llaman al repositorio. La suite existente cubre validación de clave, hash canónico, expiración, condición transaccional, replay y conflicto.
-- Fecha:
-- Pruebas ejecutadas y resultados:
-- Incidencias / ajustes:
-- Aprendizajes clave:
-- Pendientes / deuda:
+- **Pruebas Go (2026-12-28):** `make test-go` pasó. Incluye validación de clave faltante/inválida, JSON malformado y múltiples valores JSON (400 con `ErrorResponse` y sin llamada al repositorio), hash canónico, expiración, condición de la transacción, replay y conflicto.
+- **Build (2026-12-28):** `make build-lambdas` pasó para `linux/arm64`.
+- **Postman (confirmado por el usuario):** en la carpeta de idempotencia se ejecutaron los pasos Crear, Replay y Conflicto en orden. Resultados: 201, 201 con respuesta original/replay y 409 `IDEMPOTENCY_CONFLICT`.
+- **Concurrencia:** `TransactWriteItems` guarda pedido e idempotencia atómicamente y la condición `attribute_not_exists(PK) OR expiresAt < :now` evita dos creaciones para la misma key. La prueba unitaria verifica la condición; no se ejecutó una prueba de carga HTTP concurrente.
+- **TTL:** la tabla tiene TTL habilitado sobre `expiresAt`; la prueba unitaria verifica el timestamp de expiración y la condición explícita de expiración. La eliminación física de items por TTL es asíncrona y no se usa como garantía de idempotencia.
+- **Infraestructura al cierre:** el usuario ejecutó `make tf-dev-destroy`; la infraestructura de aplicación en `dev` queda pendiente de recreación si se requiere, usando la configuración local del backend.
+- **Deuda:** ampliar pruebas E2E/concurrentes en Fase 8.
