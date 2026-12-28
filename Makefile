@@ -24,7 +24,7 @@ HELP_COLOR ?=
         build-lambdas clean-build test-go \
         tf-fmt tf-fmt-check tf-validate \
         tf-bootstrap tf-bootstrap-tfvars \
-        tf-dev-tfvars tf-dev-init tf-dev-init-reconfigure tf-dev-plan tf-dev-apply tf-dev-output tf-dev-destroy \
+        tf-dev-tfvars tf-dev-backend-config tf-dev-init tf-dev-init-reconfigure tf-dev-plan tf-dev-apply tf-dev-output tf-dev-destroy \
         tf-prod-tfvars tf-prod-init tf-prod-init-reconfigure tf-prod-plan tf-prod-apply tf-prod-output tf-prod-destroy
 
 ##@ General
@@ -104,11 +104,21 @@ tf-dev-tfvars: ## Crea environments/dev/terraform.tfvars desde el ejemplo si no 
 		echo "Creado $(DEV_DIR)/terraform.tfvars; edita allowed_account_ids"; \
 	fi
 
-tf-dev-init: ## Inicializa Terraform en environments/dev (backend S3; requiere bucket de state)
-	$(TF) -chdir=$(DEV_DIR) init -input=false
+tf-dev-backend-config: ## Crea backend.local.hcl desde el ejemplo si no existe
+	@if [ -f "$(DEV_DIR)/backend.local.hcl" ]; then \
+		echo "$(DEV_DIR)/backend.local.hcl ya existe; no se sobrescribe"; \
+	else \
+		cp "$(DEV_DIR)/backend.local.hcl.example" "$(DEV_DIR)/backend.local.hcl"; \
+		echo "Creado $(DEV_DIR)/backend.local.hcl; edita el valor local de bucket"; \
+	fi
 
-tf-dev-init-reconfigure: ## Re-inicializa dev tras cambiar backend.tf (no migra state)
-	$(TF) -chdir=$(DEV_DIR) init -input=false -reconfigure
+tf-dev-init: ## Inicializa Terraform en dev usando backend.local.hcl
+	@test -f "$(DEV_DIR)/backend.local.hcl" || { echo "Falta $(DEV_DIR)/backend.local.hcl. Ejecuta: make tf-dev-backend-config"; exit 1; }
+	$(TF) -chdir=$(DEV_DIR) init -input=false -backend-config=backend.local.hcl
+
+tf-dev-init-reconfigure: ## Re-inicializa dev con el backend local existente (no migra state)
+	@test -f "$(DEV_DIR)/backend.local.hcl" || { echo "Falta $(DEV_DIR)/backend.local.hcl. Ejecuta: make tf-dev-backend-config"; exit 1; }
+	$(TF) -chdir=$(DEV_DIR) init -input=false -reconfigure -backend-config=backend.local.hcl
 
 tf-dev-plan: ## Genera dev.tfplan (no aplica cambios)
 	@test -f "$(DEV_DIR)/terraform.tfvars" || { echo "Falta $(DEV_DIR)/terraform.tfvars. Ejecuta: make tf-dev-tfvars"; exit 1; }

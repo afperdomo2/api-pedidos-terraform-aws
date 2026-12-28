@@ -18,6 +18,7 @@ terraform.tfvars
 terraform.tfvars.json
 *.auto.tfvars
 *.auto.tfvars.json
+backend.local.hcl
 .env
 .env.*
 !.env.example

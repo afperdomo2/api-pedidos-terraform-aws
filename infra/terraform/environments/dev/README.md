@@ -60,10 +60,15 @@ Lambda orders-api-dev
 
 ## Backend remoto
 
-- Bucket: `orders-tfstate-<AWS_ACCOUNT_ID>-us-east-2` (lo crea el root module `infra/terraform/bootstrap/state`).
+- El bucket lo crea el root module `infra/terraform/bootstrap/state`; su nombre real se configura localmente y no se versiona.
 - Key: `dev/terraform.tfstate`.
 - `encrypt = true` y `use_lockfile = true` (bloqueo nativo de S3, sin tabla DynamoDB).
 - El bucket debe existir antes de ejecutar `terraform init` en este directorio: primero se aplica el bootstrap.
+- `backend.local.hcl` está ignorado por Git porque contiene el nombre real del bucket. Créalo desde el ejemplo y reemplaza el placeholder localmente:
+
+```bash
+make tf-dev-backend-config
+```
 
 ## Variables
 
@@ -84,6 +89,7 @@ terraform -chdir=infra/terraform/environments/dev output -raw orders_http_api_st
 ## Uso (lo ejecuta el usuario)
 
 ```bash
+make tf-dev-backend-config
 make tf-dev-init
 make tf-dev-plan
 make tf-dev-apply
