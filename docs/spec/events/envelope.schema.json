@@ -4,12 +4,21 @@
   "title": "OrderEventEnvelope",
   "description": "Envelope de evento publicado por orders-bus (EventBridge). El campo detail contiene el detalle de dominio del pedido.",
   "type": "object",
-  "required": ["source", "detail-type", "detail", "id", "time"],
+  "required": [
+    "version",
+    "id",
+    "detail-type",
+    "source",
+    "account",
+    "time",
+    "region",
+    "resources",
+    "detail"
+  ],
   "properties": {
     "version": {
-      "type": "string",
-      "description": "Version del formato de evento de EventBridge (normalmente \"0\").",
-      "default": "0"
+      "const": "0",
+      "description": "Versión del formato de evento de EventBridge."
     },
     "id": {
       "type": "string",
@@ -24,14 +33,16 @@
       "const": "com.orders.service"
     },
     "account": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "time": {
       "type": "string",
       "format": "date-time"
     },
     "region": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "resources": {
       "type": "array",
@@ -41,6 +52,66 @@
       "$ref": "#/$defs/OrderEventDetail"
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "detail-type": { "const": "OrderCreated" }
+        }
+      },
+      "then": {
+        "properties": {
+          "detail": {
+            "properties": {
+              "status": { "const": "PENDING" }
+            },
+            "not": { "required": ["reason"] }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "detail-type": { "const": "OrderConfirmed" }
+        }
+      },
+      "then": {
+        "properties": {
+          "detail": {
+            "properties": {
+              "status": { "const": "CONFIRMED" }
+            },
+            "not": { "required": ["reason"] }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "detail-type": { "const": "OrderCancelled" }
+        }
+      },
+      "then": {
+        "properties": {
+          "detail": {
+            "properties": {
+              "status": { "const": "CANCELLED" },
+              "reason": {
+                "enum": [
+                  "INSUFFICIENT_STOCK",
+                  "PAYMENT_DECLINED",
+                  "CONFIRM_FAILED"
+                ]
+              }
+            },
+            "required": ["reason"]
+          }
+        }
+      }
+    }
+  ],
   "additionalProperties": false,
   "$defs": {
     "OrderEventDetail": {
@@ -70,7 +141,8 @@
           "format": "uuid"
         },
         "customerId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "status": {
           "type": "string",
@@ -84,7 +156,7 @@
         },
         "totalCents": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1
         },
         "currency": {
           "type": "string",
@@ -96,7 +168,12 @@
         },
         "reason": {
           "type": "string",
-          "description": "Motivo de cancelacion (presente en OrderCancelled)."
+          "enum": [
+            "INSUFFICIENT_STOCK",
+            "PAYMENT_DECLINED",
+            "CONFIRM_FAILED"
+          ],
+          "description": "Motivo presente solo en OrderCancelled."
         },
         "occurredAt": {
           "type": "string",

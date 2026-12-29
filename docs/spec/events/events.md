@@ -10,6 +10,8 @@
   - `OrderCancelled`
 - **Versión del esquema de detalle:** `schemaVersion: 1` (entero).
 - **Envelope y detalle:** `docs/spec/events/envelope.schema.json` (JSON Schema 2020-12).
+- **Envelope EventBridge:** incluye `version`, `id`, `detail-type`, `source`, `account`, `time`, `region`, `resources` y `detail`.
+- **Consistencia del detalle:** `OrderCreated` lleva `status=PENDING`; `OrderConfirmed`, `status=CONFIRMED`; `OrderCancelled`, `status=CANCELLED` y un `reason` válido.
 - **Productor:** únicamente `outbox-publisher`, leyendo items `OutboxEvent` desde DynamoDB Streams. Ninguna Lambda publica directo a EventBridge.
 - **Entrega:** at-least-once, sin orden garantizado entre eventos distintos. Los consumidores deben ser idempotentes.
 
@@ -89,8 +91,10 @@ Notas:
   "id": "evt-bridge-3",
   "detail-type": "OrderCancelled",
   "source": "com.orders.service",
+  "account": "<AWS_ACCOUNT_ID>",
   "time": "2026-12-17T12:00:05Z",
   "region": "us-east-2",
+  "resources": [],
   "detail": {
     "schemaVersion": 1,
     "eventId": "00000000-0000-4000-8000-abcdefabcdef",
@@ -110,6 +114,40 @@ Notas:
     "paymentMethod": "card_declined",
     "reason": "PAYMENT_DECLINED",
     "occurredAt": "2026-12-17T12:00:05Z"
+  }
+}
+```
+
+### OrderConfirmed
+
+```json
+{
+  "version": "0",
+  "id": "evt-bridge-2",
+  "detail-type": "OrderConfirmed",
+  "source": "com.orders.service",
+  "account": "<AWS_ACCOUNT_ID>",
+  "time": "2026-12-17T12:00:04Z",
+  "region": "us-east-2",
+  "resources": [],
+  "detail": {
+    "schemaVersion": 1,
+    "eventId": "00000000-0000-4000-8000-abcdefabcdf0",
+    "orderId": "2f1e8c7a-4b3d-4c2e-9f10-1a2b3c4d5e6f",
+    "customerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "status": "CONFIRMED",
+    "items": [
+      {
+        "sku": "SKU-001",
+        "quantity": 2,
+        "unitPriceCents": 1599,
+        "lineTotalCents": 3198
+      }
+    ],
+    "totalCents": 3198,
+    "currency": "USD",
+    "paymentMethod": "card_ok",
+    "occurredAt": "2026-12-17T12:00:04Z"
   }
 }
 ```

@@ -21,7 +21,7 @@ Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el ev
 
 ## Tareas atómicas
 
-- [ ] Spec-first: validar/ajustar `events.md` y `envelope.schema.json` con el evento real; agregar ejemplos si cambian.
+- [x] Spec-first: validar/ajustar `events.md` y `envelope.schema.json` con el evento real; agregar ejemplos si cambian.
 - [ ] Extender la transacción de `orders-api` para incluir `OUTBOX#<eventId>` con `OrderCreated` (`PENDING`) usando `detail` conforme al JSON Schema.
 - [ ] Habilitar Streams en la tabla (`NEW_AND_OLD_IMAGES`); crear log group de auditoría `/aws/events/orders-<env>` con retención 7 días y la resource policy para EventBridge (verificar forma exacta en docs AWS).
 - [ ] Crear módulo `eventbridge` (bus `orders-bus-<env>`, reglas y targets).
@@ -86,7 +86,7 @@ Resultado esperado: item outbox `status=PUBLISHED`; log de auditoría con `detai
 
 ## Resultado y evidencia
 
-- Fecha:
+- **Spec-first (2026-12-28):** `events.md` y el JSON Schema describen el envelope completo de EventBridge y exigen consistencia entre `detail-type`, `detail.status` y `reason`; se agregó el ejemplo `OrderConfirmed`. Los tres ejemplos pasan validación JSON Schema 2020-12 y se rechazan combinaciones inválidas de tipo/estado/motivo.
 - Eventos observados:
 - Incidencias / ajustes:
 - Aprendizajes clave:
