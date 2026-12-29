@@ -52,6 +52,17 @@ module "orders_table" {
   tags                           = local.common_tags
 }
 
+# El punto 4 crea el bus; las reglas y targets se agregan en sus puntos de la fase.
+module "orders_eventbridge" {
+  source = "../../modules/eventbridge"
+
+  name        = "${var.project_name}-bus-${var.environment}"
+  description = "Bus clásico de EventBridge para los eventos de ${var.project_name} en ${var.environment}"
+  rules       = {}
+  targets     = {}
+  tags        = local.common_tags
+}
+
 # Lambda, rol de ejecución y log group de orders-api creados juntos como una unidad.
 module "orders_api" {
   source = "../../modules/lambda"

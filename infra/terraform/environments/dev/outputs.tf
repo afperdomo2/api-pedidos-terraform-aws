@@ -28,6 +28,16 @@ output "orders_table_arn" {
   value       = module.orders_table.table_arn
 }
 
+output "orders_event_bus_name" {
+  description = "Nombre del event bus de pedidos."
+  value       = module.orders_eventbridge.bus_name
+}
+
+output "orders_event_bus_arn" {
+  description = "ARN del event bus de pedidos."
+  value       = module.orders_eventbridge.bus_arn
+}
+
 output "orders_api_function_name" {
   description = "Nombre de la función Lambda de la API de pedidos."
   value       = module.orders_api.function_name
