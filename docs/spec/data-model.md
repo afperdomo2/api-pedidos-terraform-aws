@@ -21,7 +21,7 @@
 | Payment | `ORDER#<orderId>` | `PAYMENT` | `entityType=Payment`, `orderId`, `amountCents`, `method`, `status` (`CAPTURED`/`DECLINED`/`REFUNDED`), `createdAt`, `updatedAt` |
 | Inventory | `INVENTORY#<sku>` | `META` | `entityType=Inventory`, `sku`, `available`, `updatedAt` |
 | Idempotency | `IDEMPOTENCY#<customerId>#<idempotencyKey>` | `META` | `entityType=Idempotency`, `customerId`, `idempotencyKey`, `requestHash`, `responseStatus`, `responseBody`, `createdAt`, `expiresAt` |
-| Outbox | `OUTBOX#<eventId>` | `META` | `entityType=OutboxEvent`, `eventId`, `eventType`, `aggregateId` (orderId), `detail` (map/JSON), `status` (`PENDING`/`PUBLISHED`), `createdAt`, `publishedAt?`, `expiresAt` |
+| Outbox | `OUTBOX#<eventId>` | `META` | `entityType=OutboxEvent`, `eventId`, `eventType`, `aggregateId` (orderId), `detail` (map/JSON), `status` (`OutboxStatus`: `PENDING`/`PUBLISHED`), `createdAt`, `publishedAt?`, `expiresAt` |
 | Notification dedupe | `NOTIFICATION#<orderId>#<eventType>` | `META` | `entityType=Notification`, `orderId`, `eventType`, `sentAt`, `expiresAt` |
 
 Notas de claves:
@@ -29,6 +29,7 @@ Notas de claves:
 - `requestHash` es SHA-256 hexadecimal en minúsculas del body canónico definido en FR-3 de `docs/spec/requirements.md`.
 - Los SKUs del pedido no pueden repetirse dentro del mismo pedido (validación en la API); por eso `ITEM#<sku>` es único.
 - Todos los timestamps se guardan como string ISO-8601 UTC; `expiresAt` como número epoch seconds.
+- `Order.status` y `Outbox.detail.status` describen el estado del pedido (`OrderStatus`); `Outbox.status` describe el estado de publicación (`OutboxStatus`). DynamoDB guarda ambos como strings.
 
 ## 3. Access patterns
 

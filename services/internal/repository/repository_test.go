@@ -17,6 +17,7 @@ import (
 	"orders-api/internal/domain"
 	"orders-api/internal/events"
 	"orders-api/internal/idempotency"
+	"orders-api/internal/outbox"
 )
 
 type fakeDynamoClient struct {
@@ -174,7 +175,7 @@ func TestRepositoryCreateOrderWritesOrderItemsIdempotencyAndOutboxAtomically(t *
 		storedOutbox.EventType != events.OrderCreatedType || storedOutbox.AggregateID != order.OrderID {
 		t.Errorf("outbox identity/type = %+v", storedOutbox)
 	}
-	if storedOutbox.Status != "PENDING" ||
+	if storedOutbox.Status != outbox.OutboxStatusPending ||
 		storedOutbox.CreatedAt != order.CreatedAt.UTC().Format(time.RFC3339) ||
 		storedOutbox.ExpiresAt != order.CreatedAt.UTC().Add(outboxTTL).Unix() {
 		t.Errorf("outbox status/timestamps = %+v", storedOutbox)

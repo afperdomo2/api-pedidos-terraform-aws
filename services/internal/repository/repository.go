@@ -17,6 +17,7 @@ import (
 	"orders-api/internal/domain"
 	"orders-api/internal/events"
 	"orders-api/internal/idempotency"
+	"orders-api/internal/outbox"
 )
 
 const outboxTTL = 7 * 24 * time.Hour
@@ -110,7 +111,7 @@ type outboxItemRecord struct {
 	EventType   string                    `dynamodbav:"eventType"`
 	AggregateID string                    `dynamodbav:"aggregateId"`
 	Detail      events.OrderCreatedDetail `dynamodbav:"detail"`
-	Status      string                    `dynamodbav:"status"`
+	Status      outbox.OutboxStatus       `dynamodbav:"status"`
 	CreatedAt   string                    `dynamodbav:"createdAt"`
 	ExpiresAt   int64                     `dynamodbav:"expiresAt"`
 }
@@ -210,7 +211,7 @@ func (r *Repository) CreateOrder(ctx context.Context, order domain.Order, idempo
 		EventType:   events.OrderCreatedType,
 		AggregateID: order.OrderID,
 		Detail:      events.NewOrderCreatedDetail(order, eventID),
-		Status:      "PENDING",
+		Status:      outbox.OutboxStatusPending,
 		CreatedAt:   order.CreatedAt.UTC().Format(time.RFC3339),
 		ExpiresAt:   order.CreatedAt.UTC().Add(outboxTTL).Unix(),
 	}
