@@ -15,8 +15,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/events"
 	"orders-api/internal/idempotency"
 )
+
+const outboxTTL = 7 * 24 * time.Hour
 
 // TransactWriteItemsAPI es la parte del cliente DynamoDB que usa el repositorio
 // para crear pedidos. Se define como interfaz para poder probar con un fake.
@@ -99,8 +102,20 @@ type idempotencyItemRecord struct {
 	ExpiresAt      int64  `dynamodbav:"expiresAt"`
 }
 
-// CreateOrder escribe de forma atómica el pedido (ORDER#<id>/META) y cada item
-// (ORDER#<id>/ITEM#<sku>), junto con su registro de idempotencia.
+type outboxItemRecord struct {
+	PK          string                    `dynamodbav:"PK"`
+	SK          string                    `dynamodbav:"SK"`
+	EntityType  string                    `dynamodbav:"entityType"`
+	EventID     string                    `dynamodbav:"eventId"`
+	EventType   string                    `dynamodbav:"eventType"`
+	AggregateID string                    `dynamodbav:"aggregateId"`
+	Detail      events.OrderCreatedDetail `dynamodbav:"detail"`
+	Status      string                    `dynamodbav:"status"`
+	CreatedAt   string                    `dynamodbav:"createdAt"`
+	ExpiresAt   int64                     `dynamodbav:"expiresAt"`
+}
+
+// CreateOrder escribe atómicamente el pedido, sus artículos, el registro de idempotencia y el evento outbox.
 func (r *Repository) CreateOrder(ctx context.Context, order domain.Order, idempotencyRecord idempotency.Record) error {
 	if len(order.Items) == 0 {
 		return fmt.Errorf("order must contain at least one item")
@@ -181,6 +196,30 @@ func (r *Repository) CreateOrder(ctx context.Context, order domain.Order, idempo
 				":now": &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().UTC().Unix(), 10)},
 			},
 		},
+	})
+
+	eventID, err := domain.NewUUID()
+	if err != nil {
+		return fmt.Errorf("generate outbox event id: %w", err)
+	}
+	outboxRecord := outboxItemRecord{
+		PK:          "OUTBOX#" + eventID,
+		SK:          "META",
+		EntityType:  "OutboxEvent",
+		EventID:     eventID,
+		EventType:   events.OrderCreatedType,
+		AggregateID: order.OrderID,
+		Detail:      events.NewOrderCreatedDetail(order, eventID),
+		Status:      "PENDING",
+		CreatedAt:   order.CreatedAt.UTC().Format(time.RFC3339),
+		ExpiresAt:   order.CreatedAt.UTC().Add(outboxTTL).Unix(),
+	}
+	outboxAV, err := attributevalue.MarshalMap(outboxRecord)
+	if err != nil {
+		return fmt.Errorf("marshal outbox event: %w", err)
+	}
+	transactItems = append(transactItems, types.TransactWriteItem{
+		Put: &types.Put{TableName: tableName, Item: outboxAV},
 	})
 
 	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{

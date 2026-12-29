@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"orders-api/internal/domain"
+	"orders-api/internal/events"
 	"orders-api/internal/idempotency"
 )
 
@@ -57,7 +60,7 @@ func (f *fakeDynamoClient) GetItem(_ context.Context, params *dynamodb.GetItemIn
 	return f.getItemOutput, nil
 }
 
-func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
+func TestRepositoryCreateOrderWritesOrderItemsIdempotencyAndOutboxAtomically(t *testing.T) {
 	now := time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC)
 	order, err := domain.NewOrder("customer-1", []domain.OrderItem{
 		{SKU: "SKU-001", Quantity: 2, UnitPriceCents: 1599},
@@ -84,8 +87,8 @@ func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
 	if fake.got == nil {
 		t.Fatal("TransactWriteItems was not called")
 	}
-	if len(fake.got.TransactItems) != 4 {
-		t.Fatalf("len(TransactItems) = %d, want 4", len(fake.got.TransactItems))
+	if len(fake.got.TransactItems) != 5 {
+		t.Fatalf("len(TransactItems) = %d, want 5", len(fake.got.TransactItems))
 	}
 
 	for i, item := range fake.got.TransactItems {
@@ -159,6 +162,73 @@ func TestRepositoryCreateOrderWritesMetaAndItemsAtomically(t *testing.T) {
 	if nowUnix, err := strconv.ParseInt(nowValue.Value, 10, 64); err != nil || nowUnix <= 0 {
 		t.Errorf("idempotency :now value = %q, want Unix seconds", nowValue.Value)
 	}
+
+	var storedOutbox outboxItemRecord
+	if err := attributevalue.UnmarshalMap(fake.got.TransactItems[4].Put.Item, &storedOutbox); err != nil {
+		t.Fatalf("unmarshal outbox event: %v", err)
+	}
+	if storedOutbox.PK != "OUTBOX#"+storedOutbox.EventID || storedOutbox.SK != "META" {
+		t.Errorf("outbox keys = %q/%q", storedOutbox.PK, storedOutbox.SK)
+	}
+	if storedOutbox.EventID == "" || storedOutbox.EntityType != "OutboxEvent" ||
+		storedOutbox.EventType != events.OrderCreatedType || storedOutbox.AggregateID != order.OrderID {
+		t.Errorf("outbox identity/type = %+v", storedOutbox)
+	}
+	if storedOutbox.Status != "PENDING" ||
+		storedOutbox.CreatedAt != order.CreatedAt.UTC().Format(time.RFC3339) ||
+		storedOutbox.ExpiresAt != order.CreatedAt.UTC().Add(outboxTTL).Unix() {
+		t.Errorf("outbox status/timestamps = %+v", storedOutbox)
+	}
+
+	detail := storedOutbox.Detail
+	if detail.SchemaVersion != events.OrderEventSchemaVersion ||
+		detail.EventID != storedOutbox.EventID ||
+		detail.OrderID != order.OrderID ||
+		detail.CustomerID != order.CustomerID ||
+		detail.Status != domain.OrderStatusPending ||
+		detail.TotalCents != order.TotalCents ||
+		detail.Currency != order.Currency ||
+		detail.PaymentMethod != order.PaymentMethod ||
+		detail.OccurredAt != order.CreatedAt.UTC().Format(time.RFC3339) {
+		t.Errorf("outbox detail = %+v", detail)
+	}
+	expectedEventItems := []events.OrderCreatedItem{
+		{
+			SKU:            "SKU-001",
+			Quantity:       2,
+			UnitPriceCents: 1599,
+			LineTotalCents: 3198,
+		},
+		{
+			SKU:            "SKU-002",
+			Quantity:       1,
+			UnitPriceCents: 500,
+			LineTotalCents: 500,
+		},
+	}
+	if !reflect.DeepEqual(detail.Items, expectedEventItems) {
+		t.Errorf("outbox detail items = %+v", detail.Items)
+	}
+
+	detailJSON, err := json.Marshal(detail)
+	if err != nil {
+		t.Fatalf("marshal outbox detail as JSON: %v", err)
+	}
+	var detailFields map[string]json.RawMessage
+	if err := json.Unmarshal(detailJSON, &detailFields); err != nil {
+		t.Fatalf("unmarshal outbox detail JSON: %v", err)
+	}
+	for _, field := range []string{
+		"schemaVersion", "eventId", "orderId", "customerId", "status",
+		"items", "totalCents", "currency", "paymentMethod", "occurredAt",
+	} {
+		if _, ok := detailFields[field]; !ok {
+			t.Errorf("serialized outbox detail is missing field %q", field)
+		}
+	}
+	if len(detailFields) != 10 {
+		t.Errorf("serialized outbox detail has %d fields, want 10", len(detailFields))
+	}
 }
 
 func TestRepositoryCreateOrderPropagatesDynamoError(t *testing.T) {
@@ -194,6 +264,7 @@ func TestRepositoryCreateOrderMapsIdempotencyTransactionConditionFailure(t *test
 				{Code: aws.String("None")},
 				{Code: aws.String("None")},
 				{Code: aws.String("ConditionalCheckFailed")},
+				{Code: aws.String("None")},
 			},
 		},
 	}
@@ -219,6 +290,7 @@ func TestRepositoryCreateOrderDoesNotMapOtherTransactionCancellation(t *testing.
 		err: &types.TransactionCanceledException{
 			CancellationReasons: []types.CancellationReason{
 				{Code: aws.String("TransactionConflict")},
+				{Code: aws.String("None")},
 				{Code: aws.String("None")},
 				{Code: aws.String("None")},
 			},
