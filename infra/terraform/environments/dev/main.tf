@@ -24,7 +24,7 @@ resource "aws_resourcegroups_group" "orders" {
   }
 }
 
-# TTL se habilita en F2; DynamoDB Streams se habilitará en F3.
+# TTL se habilitó en F2; Streams se habilita en F3 para consumir el outbox.
 module "orders_table" {
   source = "../../modules/dynamodb"
 
@@ -44,7 +44,8 @@ module "orders_table" {
   ]
   deletion_protection_enabled    = false
   server_side_encryption_enabled = true
-  stream_enabled                 = false
+  stream_enabled                 = true
+  stream_view_type               = "NEW_AND_OLD_IMAGES"
   ttl_enabled                    = true
   ttl_attribute_name             = "expiresAt"
   point_in_time_recovery_enabled = false

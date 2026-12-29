@@ -23,7 +23,7 @@ Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el ev
 
 - [x] Spec-first: validar/ajustar `events.md` y `envelope.schema.json` con el evento real; agregar ejemplos si cambian.
 - [x] Extender la transacción de `orders-api` para incluir `OUTBOX#<eventId>` con `OrderCreated` (`PENDING`) usando `detail` conforme al JSON Schema.
-- [ ] Habilitar Streams en la tabla (`NEW_AND_OLD_IMAGES`); crear log group de auditoría `/aws/events/orders-<env>` con retención 7 días y la resource policy para EventBridge (verificar forma exacta en docs AWS).
+- [x] Habilitar Streams en la tabla (`NEW_AND_OLD_IMAGES`); crear log group de auditoría `/aws/events/orders-<env>` con retención 7 días y la resource policy para EventBridge (verificar forma exacta en docs AWS).
 - [ ] Crear módulo `eventbridge` (bus `orders-bus-<env>`, reglas y targets).
 - [ ] Crear Lambda `outbox-publisher` + rol propio:
   - ESM de Streams con `starting_position` definido y `ReportBatchItemFailures` si aplica.
@@ -42,11 +42,12 @@ Publicar `OrderCreated` mediante el patrón transactional outbox: escribir el ev
 + infra/terraform/modules/eventbridge/{main,variables,outputs,versions}.tf
 ~ services/cmd/orders-api/main.go
 ~ services/internal/repository/*.go
-~ infra/terraform/modules/dynamodb/*.tf (stream)
+~ infra/terraform/modules/dynamodb/{main,outputs}.tf (stream)
++ infra/terraform/environments/dev/audit-logs.tf
 ~ infra/terraform/environments/dev/main.tf
 ~ docs/STATE.md
 ~ docs/spec/iam-matrix.md
-~ docs/tasks/phase-03-events.md
+~ docs/tasks/phase-03-events-outbox-eventbridge.md
 ```
 
 ## Verificación (bash)
@@ -88,7 +89,9 @@ Resultado esperado: item outbox `status=PUBLISHED`; log de auditoría con `detai
 
 - **Spec-first (2026-12-28):** `events.md` y el JSON Schema describen el envelope completo de EventBridge y exigen consistencia entre `detail-type`, `detail.status` y `reason`; se agregó el ejemplo `OrderConfirmed`. Los tres ejemplos pasan validación JSON Schema 2020-12 y se rechazan combinaciones inválidas de tipo/estado/motivo.
 - **Outbox (2026-12-28):** `orders-api` ahora agrega el registro `OUTBOX#<eventId>` (`PENDING`) y el detalle `OrderCreated` a la misma transacción de pedido, items e idempotencia. La prueba de repositorio verifica claves, estado, detalle, timestamp y expiración de 7 días.
+- **Streams y auditoría (2026-12-28):** `orders-dev` queda configurada con Streams `NEW_AND_OLD_IMAGES`; el módulo expone el ARN del stream. Terraform define `/aws/events/orders-dev` con retención de 7 días y una resource policy adjunta únicamente a ese log group, con los principals y acciones de escritura documentados por AWS. La condición `aws:SourceArn` se añadirá al crear la regla de auditoría.
 - **Verificación local:** `make test-go` y `make build-lambdas` pasaron. No se ejecutó Terraform ni se desplegaron recursos.
+- **Validación Terraform del punto 3:** pendiente; el usuario debe ejecutar `terraform fmt`, `terraform validate` y `terraform plan` en `infra/terraform/environments/dev`. No se ejecutó ningún comando Terraform.
 - Eventos observados:
 - Incidencias / ajustes:
 - Aprendizajes clave:

@@ -12,3 +12,8 @@ output "table_id" {
   description = "ID de la tabla DynamoDB."
   value       = aws_dynamodb_table.main.id
 }
+
+output "stream_arn" {
+  description = "ARN del stream; disponible cuando DynamoDB Streams está habilitado."
+  value       = aws_dynamodb_table.main.stream_arn
+}

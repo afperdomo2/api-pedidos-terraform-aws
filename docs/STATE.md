@@ -1,13 +1,13 @@
 # Estado del proyecto
 
 > Fuente única de verdad del avance. Actualizar al inicio y al cierre de cada fase.
-> Última actualización: 2026-12-28 (Fase 3 en curso: especificación y escritura transaccional del outbox).
+> Última actualización: 2026-12-28 (Fase 3 en curso: outbox, Streams y auditoría configurados).
 
 ## Resumen
 
 - **Fase en ejecución:** Fase 3 — Eventos: Streams + outbox + EventBridge (`in_progress`).
 - **Fases completadas:** 3/12 (Fase 0 — Base, estado remoto y presupuesto; Fase 1 — API mínima de pedidos; Fase 2 — Idempotencia y validación).
-- **Próxima acción:** continuar Fase 3: habilitar DynamoDB Streams y configurar la auditoría hacia CloudWatch Logs.
+- **Próxima acción:** continuar Fase 3: crear el módulo EventBridge con el bus clásico, sus reglas y targets.
 - **Infraestructura:** bootstrap (state remoto y presupuesto) permanece activo. El usuario destruyó los recursos de aplicación de `dev` con `make tf-dev-destroy`; se pueden recrear con `make tf-dev-init-reconfigure`, `make build-lambdas`, `make tf-dev-plan` y `make tf-dev-apply`.
 - **Limpieza pendiente:** no (recursos de Fase 0 activos y protegidos; el bucket tiene `prevent_destroy`).
 - **Repositorio Git:** rama `main` con tags anotados `phase-00`, `phase-01` y `phase-02`.
@@ -25,7 +25,7 @@
 | 0 | Base, estado remoto y presupuesto | `done` | **Fase 0 completada 2026-12-19** (tag `phase-00`): bootstrap aplicado (bucket `s3.tf` + presupuesto `budget.tf`), entornos `dev`/`prod` con backend S3, planes sin recursos (solo outputs), lockfiles versionados, email de Budgets confirmado, checklist 11/11 |
 | 1 | API mínima de pedidos | `done` | Fase desplegada y verificada en `dev`; POST `201` con total 3198, GET `200`, ID inexistente `404 ORDER_NOT_FOUND`; handler corregido para usar `RouteKey`, `go test ./...` OK, logs JSON revisados sin body/customerId. Tag anotado `phase-01`. |
 | 2 | Idempotencia y validación | `done` | Implementación y pruebas unitarias; build `linux/arm64` exitoso; flujo Postman Crear/Replay/Conflicto confirmado por el usuario con HTTP 201/201/409; tag `phase-02`. Infraestructura `dev` destruida por el usuario al cierre. |
-| 3 | Eventos: Streams + outbox + EventBridge | `in_progress` | Especificación de eventos validada; transacción de `orders-api` escribe `OrderCreated` en outbox junto con pedido, items e idempotencia; `make test-go` y `make build-lambdas` pasan. Sin despliegue. |
+| 3 | Eventos: Streams + outbox + EventBridge | `in_progress` | Especificación de eventos validada; transacción de `orders-api` escribe `OrderCreated` en outbox; Terraform configura Streams `NEW_AND_OLD_IMAGES`, ARN del stream, log group de auditoría con retención de 7 días y resource policy acotada al grupo. Sin validación ni despliegue de Terraform. |
 | 4 | Notificaciones con SQS + DLQ | `todo` | — |
 | 5 | Saga con Step Functions | `todo` | — |
 | 6 | Autenticación con Cognito + auditoría IAM | `todo` | — |
@@ -53,4 +53,4 @@ Estados posibles: `todo`, `in_progress`, `blocked`, `done`, `skipped`.
 1. **Fase 0:** completada y etiquetada como `phase-00`.
 2. **Fase 1:** completada y etiquetada `phase-01`.
 3. **Fase 2:** completada y etiquetada `phase-02`.
-4. **Fase 3:** en curso; completados los puntos 1 y 2 de la task.
+4. **Fase 3:** en curso; configurados los puntos 1–3 de la task. Pendiente validar y aplicar Terraform por el usuario; luego crear el módulo EventBridge.
