@@ -31,12 +31,12 @@
 
 | Fase | Regla | Patrón | Target |
 |---|---|---|---|
-| F3 | `audit` | `source = com.orders.service` (todos los tipos) | CloudWatch Logs `/aws/events/orders-<env>` (retención 7 días) |
+| F3 | `orders-audit-<env>` (dev: `orders-audit-dev`) | `source = com.orders.service` (todos los tipos) | CloudWatch Logs `/aws/events/orders-<env>` (retención 7 días) |
 | F4 | `notify` | `source = com.orders.service` y `detail-type` en `[OrderCreated, OrderConfirmed, OrderCancelled]` | Cola SQS `notifications-<env>` (con DLQ) |
 | F5 | `saga` | `source = com.orders.service` y `detail-type = OrderCreated` | Step Functions `saga-orders-<env>` (input = `$.detail`) |
 
 Notas:
-- La regla de auditoría existe desde F3 para verificar eventos sin consumidores; F4 y F5 agregan reglas independientes sobre el mismo bus.
+- La regla de auditoría se nombra `orders-audit-<env>` por la convención `<app>-<recurso>-<env>` y existe desde F3 para verificar eventos sin consumidores; F4 y F5 agregan reglas independientes sobre el mismo bus.
 - Los patrones de EventBridge se comparan con `source` y `detail-type` exactos; cualquier cambio de nombre debe reflejarse en las reglas y en este documento.
 
 ## 4. Cuándo se emite cada evento

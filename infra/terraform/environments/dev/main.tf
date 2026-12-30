@@ -52,15 +52,25 @@ module "orders_table" {
   tags                           = local.common_tags
 }
 
-# El punto 4 crea el bus; las reglas y targets se agregan en sus puntos de la fase.
+# Bus de dominio con la regla de auditoría que envía todos los eventos a CloudWatch Logs.
 module "orders_eventbridge" {
   source = "../../modules/eventbridge"
 
   name        = "${var.project_name}-bus-${var.environment}"
   description = "Bus clásico de EventBridge para los eventos de ${var.project_name} en ${var.environment}"
-  rules       = {}
-  targets     = {}
-  tags        = local.common_tags
+  rules = {
+    (local.audit_rule_name) = {
+      description   = "Envía todos los eventos de dominio a CloudWatch Logs para auditoría"
+      event_pattern = jsonencode({ source = ["com.orders.service"] })
+    }
+  }
+  targets = {
+    (local.audit_target_id) = {
+      rule_name = local.audit_rule_name
+      arn       = aws_cloudwatch_log_group.eventbridge_audit.arn
+    }
+  }
+  tags = local.common_tags
 }
 
 # Lambda, rol de ejecución y log group de orders-api creados juntos como una unidad.

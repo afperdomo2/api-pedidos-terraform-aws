@@ -5,7 +5,8 @@ resource "aws_cloudwatch_log_group" "eventbridge_audit" {
   tags              = local.common_tags
 }
 
-# EventBridge requiere permisos de escritura en el log group y sus streams.
+# EventBridge requiere permisos de escritura en el log group y sus streams,
+# limitados a la regla de auditoría del bus.
 data "aws_iam_policy_document" "eventbridge_audit" {
   statement {
     sid       = "EventBridgeCreateLogStream"
@@ -16,6 +17,12 @@ data "aws_iam_policy_document" "eventbridge_audit" {
     principals {
       type        = "Service"
       identifiers = ["events.amazonaws.com", "delivery.logs.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [module.orders_eventbridge.rule_arns[local.audit_rule_name]]
     }
   }
 
@@ -28,6 +35,12 @@ data "aws_iam_policy_document" "eventbridge_audit" {
     principals {
       type        = "Service"
       identifiers = ["events.amazonaws.com", "delivery.logs.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [module.orders_eventbridge.rule_arns[local.audit_rule_name]]
     }
   }
 }

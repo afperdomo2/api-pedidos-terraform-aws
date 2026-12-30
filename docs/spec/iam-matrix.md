@@ -58,7 +58,7 @@ Notas:
 | Recurso | Quién | Acción permitida | Condición / alcance | Fase |
 |---|---|---|---|---|
 | Lambda `orders-api-dev` | API Gateway | `lambda:InvokeFunction` | `principal = apigateway.amazonaws.com`; `POST /orders` -> `<execution_arn>/dev/POST/orders`; `GET /orders/{orderId}` -> `<execution_arn>/dev/GET/orders/*` | F1 |
-| Log group `/aws/events/orders-<env>` | EventBridge (target de auditoría) | `logs:CreateLogStream`, `logs:PutLogEvents` | Principal: `events.amazonaws.com` y `delivery.logs.amazonaws.com`; resource policy adjunta al ARN exacto del log group y acciones limitadas a sus streams. Agregar `aws:SourceArn` cuando exista la regla de auditoría | F3 |
+| Log group `/aws/events/orders-<env>` | EventBridge (target de auditoría) | `logs:CreateLogStream`, `logs:PutLogEvents` | Principal: `events.amazonaws.com` y `delivery.logs.amazonaws.com`; resource policy adjunta al ARN exacto del log group y acciones limitadas a sus streams; condición `aws:SourceArn` = ARN de la regla `orders-audit-<env>` (dev: `orders-audit-dev`) | F3 |
 | Cola SQS `notifications-dev` | EventBridge | `sqs:SendMessage` | `principal = events.amazonaws.com`; `aws:SourceArn` = ARN de la regla; `aws:SourceAccount` = cuenta | F4 |
 | Topic SNS `orders-alerts-dev` | CloudWatch Alarms | `sns:Publish` | `principal = cloudwatch.amazonaws.com`; condiciones por cuenta/ARN si aplican | F7 |
 | Bucket S3 de estado | Solo el rol humano/CI que ejecuta Terraform | `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` (lockfile) | Política del bucket con TLS obligatorio (`aws:SecureTransport = false` -> Deny); sin acceso público | F0 |
