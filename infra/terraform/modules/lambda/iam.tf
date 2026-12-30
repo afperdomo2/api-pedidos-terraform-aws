@@ -11,12 +11,32 @@ data "aws_iam_policy_document" "assume_role" {
   }
 }
 
-# Limita DynamoDB a la tabla y los logs al log group de esta función.
+# Limita cada permiso a la tabla, al stream, al bus y al log group de esta función.
 data "aws_iam_policy_document" "permissions" {
   statement {
     actions   = sort(var.dynamodb_actions)
     effect    = "Allow"
     resources = [var.dynamodb_table_arn]
+  }
+
+  dynamic "statement" {
+    for_each = var.dynamodb_stream_arn == null ? [] : [var.dynamodb_stream_arn]
+
+    content {
+      actions   = sort(var.dynamodb_stream_actions)
+      effect    = "Allow"
+      resources = [statement.value]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.event_bus_arn == null ? [] : [var.event_bus_arn]
+
+    content {
+      actions   = sort(var.event_bus_actions)
+      effect    = "Allow"
+      resources = [statement.value]
+    }
   }
 
   statement {

@@ -14,6 +14,30 @@ variable "dynamodb_actions" {
   default     = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"]
 }
 
+variable "dynamodb_stream_arn" {
+  description = "ARN del DynamoDB Stream al que tendrá acceso la función; null si no aplica."
+  type        = string
+  default     = null
+}
+
+variable "dynamodb_stream_actions" {
+  description = "Acciones de DynamoDB Streams permitidas sobre el stream."
+  type        = set(string)
+  default     = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator", "dynamodb:ListStreams"]
+}
+
+variable "event_bus_arn" {
+  description = "ARN del event bus de EventBridge al que la función podrá publicar; null si no aplica."
+  type        = string
+  default     = null
+}
+
+variable "event_bus_actions" {
+  description = "Acciones de EventBridge permitidas sobre el event bus."
+  type        = set(string)
+  default     = ["events:PutEvents"]
+}
+
 variable "log_actions" {
   description = "Acciones de CloudWatch Logs permitidas sobre el log group propio."
   type        = set(string)

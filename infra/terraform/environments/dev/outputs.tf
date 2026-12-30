@@ -58,6 +58,26 @@ output "orders_api_log_group_name" {
   value       = module.orders_api.log_group_name
 }
 
+output "outbox_publisher_function_name" {
+  description = "Nombre de la función Lambda que publica el outbox en EventBridge."
+  value       = module.outbox_publisher.function_name
+}
+
+output "outbox_publisher_function_arn" {
+  description = "ARN de la función Lambda que publica el outbox en EventBridge."
+  value       = module.outbox_publisher.function_arn
+}
+
+output "outbox_publisher_role_arn" {
+  description = "ARN del rol de ejecución exclusivo de outbox-publisher."
+  value       = module.outbox_publisher.role_arn
+}
+
+output "outbox_publisher_log_group_name" {
+  description = "Nombre del log group de la Lambda outbox-publisher."
+  value       = module.outbox_publisher.log_group_name
+}
+
 output "orders_http_api_id" {
   description = "ID del HTTP API de pedidos."
   value       = module.orders_http_api.api_id

@@ -81,6 +81,29 @@ module "orders_api" {
   tags               = local.common_tags
 }
 
+# Lambda outbox-publisher: rol propio con permisos de Streams, UpdateItem en la tabla,
+# PutEvents en el bus y logs; el ESM de Streams se agrega en el punto siguiente.
+module "outbox_publisher" {
+  source = "../../modules/lambda"
+
+  function_name       = local.outbox_publisher_function_name
+  dynamodb_table_arn  = module.orders_table.table_arn
+  dynamodb_actions    = ["dynamodb:UpdateItem"]
+  dynamodb_stream_arn = module.orders_table.stream_arn
+  event_bus_arn       = module.orders_eventbridge.bus_arn
+  package_path        = "${path.root}/../../../../build/outbox-publisher.zip"
+  runtime             = "provided.al2023"
+  architecture        = "arm64"
+  handler             = "bootstrap"
+  environment_variables = {
+    ENVIRONMENT    = var.environment
+    TABLE_NAME     = module.orders_table.table_name
+    EVENT_BUS_NAME = module.orders_eventbridge.bus_name
+  }
+  log_retention_days = 7
+  tags               = local.common_tags
+}
+
 # HTTP API público en F1; cada ruta usa orders-api-dev y tiene permiso de invocación acotado.
 module "orders_http_api" {
   source = "../../modules/http-api"
