@@ -32,6 +32,44 @@ No es necesario leer todos los docs completos; leer solo lo enlazado por la task
 - **Idioma de recursos:** nombres con convención `<app>-<recurso>-<env>` (ej. `orders-api-dev`, `orders-bus-dev`); etiquetas comunes vía `default_tags`.
 - **Planes y procesos complejos:** al presentar un plan o explicar procesos complejos (flujos de eventos, sagas, permisos IAM, despliegues, diagnóstico), incluir diagramas ASCII o flujos paso a paso que ayuden a entender mejor el plan. Los diagramas siempre en ASCII, nunca Mermaid.
 
+## Formato de checklist
+
+Toda checklist de fase o derivada de una task debe usar este formato, sin excepciones:
+
+- **Encabezado fijo:** `## Checklist Fase NN — fuente: <archivo de la task> (ref. <commit o fecha>)`.
+- **Una sola lista ordenada por la fuente**, sin agrupar en secciones “Hecho” / “Pendiente”.
+- **Numeración de la task:** los ítems de `Tareas atómicas` son `1`, `2`, `3`... en su orden exacto. Los sub-bullets van anidados como `5.1`, `5.2`, `5.3` y nunca se presentan como puntos independientes.
+- **Solo dos marcas:** `[x]` (completo y evidenciado) y `[ ]` (pendiente). Si está parcial: `[ ] *(parcial: qué falta)*`; si está bloqueado: `[ ] *(bloqueado: por qué)*`. No usar `[~]`, `[HECHO]`, `[PARCIAL]` ni estados con texto fuera del paréntesis.
+- **Secciones fijas opcionales con prefijos propios**, para no chocar con la numeración de tareas:
+  - `### Verificación`: ítems `V1`, `V2`...
+  - `### Definition of Done`: ítems `D1`, `D2`...
+- **La task file es la fuente de verdad:** si una tarea está `[x]` allí, la checklist la refleja igual salvo evidencia de lo contrario. Al cerrar un cambio, actualizar primero los checkboxes de la task y luego generar/actualizar la checklist.
+- **Decisiones, observaciones o limpieza menor** van aparte, en texto o lista sin numerar; nunca mezcladas con la checklist ni convertidas en ítems nuevos.
+- Si se pide una checklist que no es de fase, usar la misma estructura: una lista ordenada según la fuente, solo `[x]`/`[ ]`, sin agrupar por estado.
+
+Plantilla:
+
+```markdown
+## Checklist Fase NN — fuente: `docs/tasks/phase-NN-*.md` (ref. `<commit>`)
+
+### Tareas atómicas
+
+1. [x] Tarea principal completada.
+2. [ ] Tarea principal pendiente.
+   1. [x] Sub-bullet completo de la task.
+   2. [ ] *(parcial: qué falta)*
+
+### Verificación
+
+- [x] V1 ...
+- [ ] V2 ...
+
+### Definition of Done
+
+- [x] D1 ...
+- [ ] D2 ...
+```
+
 ## Postman — sincronización con el repositorio
 
 - Los exports versionados en `postman/collections/` y `postman/environments/` son la fuente de verdad del repositorio para la colección y el environment activos en Postman. Mantener ambos lados sincronizados; no dejar un cambio solo en la aplicación o solo en Git.
