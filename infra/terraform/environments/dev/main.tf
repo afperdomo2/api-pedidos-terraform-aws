@@ -82,7 +82,7 @@ module "orders_api" {
 }
 
 # Lambda outbox-publisher: rol propio con permisos de Streams, UpdateItem en la tabla,
-# PutEvents en el bus y logs; el ESM de Streams se agrega en el punto siguiente.
+# PutEvents en el bus y logs.
 module "outbox_publisher" {
   source = "../../modules/lambda"
 
@@ -102,6 +102,14 @@ module "outbox_publisher" {
   }
   log_retention_days = 7
   tags               = local.common_tags
+}
+
+# ESM de DynamoDB Streams: Lambda hace polling del stream y reintenta solo los registros fallidos.
+resource "aws_lambda_event_source_mapping" "outbox_publisher" {
+  event_source_arn        = module.orders_table.stream_arn
+  function_name           = module.outbox_publisher.function_name
+  starting_position       = "TRIM_HORIZON"
+  function_response_types = ["ReportBatchItemFailures"]
 }
 
 # HTTP API público en F1; cada ruta usa orders-api-dev y tiene permiso de invocación acotado.
