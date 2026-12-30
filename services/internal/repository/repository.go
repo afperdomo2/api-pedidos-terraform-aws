@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -54,16 +53,6 @@ type Repository struct {
 // NewRepository crea un repositorio con un cliente DynamoDB inyectado.
 func NewRepository(client DynamoDBAPI, tableName string) *Repository {
 	return &Repository{client: client, tableName: tableName}
-}
-
-// NewDynamoDBRepository carga la configuración de AWS y crea el cliente DynamoDB.
-func NewDynamoDBRepository(ctx context.Context, tableName string) (*Repository, error) {
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load aws config: %w", err)
-	}
-
-	return NewRepository(dynamodb.NewFromConfig(cfg), tableName), nil
 }
 
 type orderMetaItem struct {
